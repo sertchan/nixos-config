@@ -122,6 +122,8 @@ in {
   };
 
   config = mkIf cfg.enable {
+    system.build.signedUpgrade = upgrade;
+
     assertions = [
       {
         assertion = config.users.users ? ${cfg.operator};

@@ -15,7 +15,15 @@
       wiredInterface = "enp6s0";
     };
 
-    services.zapret.enable = true;
+    services = {
+      signedUpgrade = {
+        enable = true;
+        repository = "https://github.com/sertchan/nixos-config.git";
+        fingerprint = "74D1EBA78DFCCE3A9E5933A425BB04A414B35B1C";
+        operator = "seyhan";
+      };
+      zapret.enable = true;
+    };
 
     system = {
       audio.enable = true;

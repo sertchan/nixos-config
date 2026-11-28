@@ -13,4 +13,5 @@ in {
   lint = mkCheck "lint" [pkgs.statix] "statix check ${self}";
   dead-code = mkCheck "dead-code" [pkgs.deadnix] "deadnix --fail ${self}";
   zapret-strategy = self.nixosConfigurations.arda-nirvana.config.system.build.zapretStrategyTest;
+  signed-upgrade = self.nixosConfigurations.arda-nirvana.config.system.build.signedUpgradeTest;
 }

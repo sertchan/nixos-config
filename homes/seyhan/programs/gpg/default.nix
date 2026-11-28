@@ -1,6 +1,7 @@
 {pkgs, ...}: let
-  idleExpiryInSeconds = 24 * 60 * 60;
-  hardExpiryInSeconds = 72 * 60 * 60;
+  unattendedWorkInSeconds = 8 * 7 * 24 * 60 * 60;
+  idleExpiryInSeconds = unattendedWorkInSeconds;
+  hardExpiryInSeconds = unattendedWorkInSeconds;
 in {
   programs.gpg.enable = true;
 

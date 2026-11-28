@@ -12,6 +12,7 @@
   intelGpu = modulePath + /hardware/intel-gpu.nix;
 
   coredump = modulePath + /services/coredump.nix;
+  signedUpgrade = modulePath + /services/signed-upgrade;
   dnsContentBlocking = modulePath + /services/networking/dns-content-blocking.nix;
   wireshark = modulePath + /services/networking/wireshark.nix;
   zapret = modulePath + /services/networking/zapret;
@@ -37,6 +38,7 @@ in {
       intelGpu
 
       coredump
+      signedUpgrade
       dnsContentBlocking
       wireshark
       zapret

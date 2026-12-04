@@ -24,11 +24,45 @@ in {
     };
     kernelModules = ["kvm-intel"];
     kernelParams = ["mem_sleep_default=deep"];
+    kernel.sysctl = {
+      "vm.swappiness" = 180;
+      "vm.page-cluster" = 0;
+      "vm.watermark_boost_factor" = 0;
+      "vm.watermark_scale_factor" = 125;
+      "net.ipv4.ip_local_port_range" = "10240 65535";
+      "net.core.netdev_max_backlog" = 16384;
+      "net.ipv4.tcp_fastopen" = 3;
+    };
     extraModulePackages = [];
     tmp.useTmpfs = true;
   };
 
-  zramSwap.enable = true;
+  services.thermald.enable = true;
+
+  zramSwap = {
+    enable = true;
+    memoryPercent = 100;
+  };
+
+  security.pam.loginLimits = [
+    {
+      domain = "seyhan";
+      type = "soft";
+      item = "nofile";
+      value = "65536";
+    }
+    {
+      domain = "seyhan";
+      type = "hard";
+      item = "nofile";
+      value = "524288";
+    }
+  ];
+
+  systemd = {
+    settings.Manager.DefaultLimitNOFILE = "65536:524288";
+    tmpfiles.settings."10-intel-pstate"."/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost".w.argument = "1";
+  };
 
   fileSystems = {
     "/" = {

@@ -36,6 +36,38 @@
       "stella_nvme_media_errors_total\($l) \($h.media_errors)",
       "stella_nvme_error_log_entries_total\($l) \($h.num_err_log_entries)"
   '';
+  perfProm = pkgs.writeText "perf-prom.awk" ''
+    BEGIN {
+      FS = ","
+      name["rcs"] = "render"
+      name["vcs"] = "video"
+      name["vecs"] = "video_enhance"
+      name["bcs"] = "copy"
+      name["ccs"] = "compute"
+      out = "/run/stella-metrics/perf.prom.tmp"
+    }
+    function flush(span) {
+      if (span <= 0) return
+      for (c in busy) if (c in name) printf "stella_gpu_%s_busy_percent %.2f\n", name[c], busy[c] / (span * 1e9) * 100 > out
+      if (seen_rd) printf "stella_memory_read_bytes_per_second %.0f\n", rd * 1048576 / span > out
+      if (seen_wr) printf "stella_memory_write_bytes_per_second %.0f\n", wr * 1048576 / span > out
+      close(out)
+      system("mv " out " /run/stella-metrics/perf.prom")
+      delete busy
+      rd = 0; wr = 0; seen_rd = 0; seen_wr = 0
+    }
+    $1 ~ /^ *[0-9.]+$/ && $2 ~ /^ *[0-9.]+$/ {
+      t = $1 + 0
+      if (t != cur) { flush(cur - last); last = cur; cur = t }
+      ev = $4
+      if (ev ~ /-busy/) {
+        split(ev, a, "/"); e = a[2]; sub(/-busy$/, "", e); c = e; sub(/[0-9]+$/, "", c)
+        if ($2 + 0 > busy[c]) busy[c] = $2 + 0
+      } else if (ev ~ /data_read/ && $3 ~ /MiB/) { rd += $2; seen_rd = 1 }
+      else if (ev ~ /data_write/ && $3 ~ /MiB/) { wr += $2; seen_wr = 1 }
+      fflush()
+    }
+  '';
 in {
   imports = [(modulesPath + "/installer/scan/not-detected.nix")];
 
@@ -99,6 +131,28 @@ in {
     settings.Manager.DefaultLimitNOFILE = "65536:524288";
     tmpfiles.settings."10-intel-pstate"."/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost".w.argument = "1";
     tmpfiles.rules = ["d /run/stella-metrics 0755 root root -"];
+    services.stella-metrics-perf = {
+      description = "Export GPU engine busy time and DRAM bandwidth from perf counters for unprivileged readers";
+      wantedBy = ["multi-user.target"];
+      path = [pkgs.coreutils pkgs.gawk pkgs.perf];
+      serviceConfig = {
+        Nice = 19;
+        IOSchedulingClass = "idle";
+        Restart = "always";
+        RestartSec = 30;
+        ExecStart = pkgs.writeShellScript "stella-metrics-perf" ''
+          ev=""
+          for d in /sys/bus/event_source/devices/*; do
+            for e in "$d"/events/*-busy "$d"/events/data_read "$d"/events/data_write; do
+              [ -e "$e" ] || continue
+              ev="$ev,$(basename "$d")/$(basename "$e")/"
+            done
+          done
+          [ -n "$ev" ] || exec sleep infinity
+          perf stat -a -x, -I 5000 -e "''${ev#,}" -- sleep infinity 2>&1 >/dev/null | awk -f ${perfProm}
+        '';
+      };
+    };
     services.hostmetrics-cpu = {
       description = "Export turbostat package C-states, busy frequency and power for unprivileged readers";
       wantedBy = ["multi-user.target"];

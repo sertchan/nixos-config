@@ -6,6 +6,36 @@
   ...
 }: let
   inherit (lib.modules) mkDefault;
+  turbostatProm = pkgs.writeText "turbostat-prom.awk" ''
+    function v(k) { return (k in h) ? $(h[k]) : "" }
+    function p(name, x) { if (x ~ /^[0-9.]+$/) printf "%s %s\n", name, x }
+    NR == 1 { for (i = 1; i <= NF; i++) h[$i] = i; next }
+    NR == 2 {
+      p("stella_cpu_instructions_per_cycle", v("IPC"))
+      p("stella_cpu_package_c2_percent", v("Pkg%pc2"))
+      deep = ""
+      for (k in h) if (k ~ /^Pk(g)?%pc([6-9]|10)$/ && $(h[k]) ~ /^[0-9.]+$/) deep += $(h[k])
+      if (deep != "") p("stella_cpu_package_deep_idle_percent", sprintf("%.2f", deep))
+      best = -1
+      for (k in h) if (k ~ /^CPU%c[0-9]+$/) { n = substr(k, 6) + 0; if (n > best) { best = n; bk = k } }
+      if (best >= 0) p("stella_cpu_core_deepest_idle_percent", $(h[bk]))
+      p("stella_cpu_uncore_mhz", v("UncMHz"))
+      p("stella_cpu_llc_hit_percent", v("LLC%hit"))
+      if (v("LLCMRPS") ~ /^[0-9.]+$/) p("stella_cpu_llc_references_per_second", sprintf("%.0f", v("LLCMRPS") * 1000000))
+      if (v("GFX%rc6") ~ /^[0-9.]+$/) p("stella_gpu_busy_percent", sprintf("%.2f", 100 - v("GFX%rc6")))
+      p("stella_gpu_mhz", v("GFXMHz"))
+    }
+  '';
+  nvmeProm = pkgs.writeText "nvme-prom.jq" ''
+    .nvme_smart_health_information_log as $h
+    | "{device=\"\($d)\"}" as $l
+    | "stella_nvme_written_bytes_total\($l) \($h.data_units_written * 512000)",
+      "stella_nvme_read_bytes_total\($l) \($h.data_units_read * 512000)",
+      "stella_nvme_percentage_used\($l) \($h.percentage_used)",
+      "stella_nvme_available_spare_percent\($l) \($h.available_spare)",
+      "stella_nvme_media_errors_total\($l) \($h.media_errors)",
+      "stella_nvme_error_log_entries_total\($l) \($h.num_err_log_entries)"
+  '';
 in {
   imports = [(modulesPath + "/installer/scan/not-detected.nix")];
 
@@ -68,10 +98,11 @@ in {
   systemd = {
     settings.Manager.DefaultLimitNOFILE = "65536:524288";
     tmpfiles.settings."10-intel-pstate"."/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost".w.argument = "1";
+    tmpfiles.rules = ["d /run/stella-metrics 0755 root root -"];
     services.hostmetrics-cpu = {
       description = "Export turbostat package C-states, busy frequency and power for unprivileged readers";
       wantedBy = ["multi-user.target"];
-      path = [pkgs.coreutils config.boot.kernelPackages.turbostat];
+      path = [pkgs.coreutils pkgs.gawk config.boot.kernelPackages.turbostat];
       serviceConfig = {
         RuntimeDirectory = "hostmetrics-cpu";
         RuntimeDirectoryMode = "0755";
@@ -85,6 +116,8 @@ in {
             turbostat --quiet --Summary --interval 5 --num_iterations 1 --out $out/turbostat.tmp || sleep 5
             echo "at $(date +%s)" >> $out/turbostat.tmp
             mv $out/turbostat.tmp $out/turbostat
+            awk -F'\t' -f ${turbostatProm} $out/turbostat > /run/stella-metrics/cpu.prom.tmp
+            mv /run/stella-metrics/cpu.prom.tmp /run/stella-metrics/cpu.prom
           done
         '';
       };
@@ -92,7 +125,7 @@ in {
     services.hostmetrics = {
       description = "Export root-only health counters (RAPL energy, NVMe SMART) for unprivileged readers";
       wantedBy = ["multi-user.target"];
-      path = [pkgs.coreutils pkgs.smartmontools];
+      path = [pkgs.coreutils pkgs.gawk pkgs.jq pkgs.smartmontools];
       serviceConfig = {
         RuntimeDirectory = "hostmetrics";
         RuntimeDirectoryMode = "0755";
@@ -103,13 +136,23 @@ in {
         ExecStart = pkgs.writeShellScript "hostmetrics" ''
           out=/run/hostmetrics
           rapl_interval=1
-          smart_every=900
+          smart_every=60
           n=0
           while :; do
             if [ $((n % smart_every)) -eq 0 ]; then
               smartctl --json=c --all /dev/nvme0 > $out/smart.json.tmp || true
               mv $out/smart.json.tmp $out/smart.json
+              for d in /dev/nvme[0-9]; do
+                [ -e "$d" ] || continue
+                smartctl --json=c --all "$d" | jq -r --arg d "''${d#/dev/}" -f ${nvmeProm} || true
+              done > /run/stella-metrics/nvme.prom.tmp
+              mv /run/stella-metrics/nvme.prom.tmp /run/stella-metrics/nvme.prom
             fi
+            for z in /sys/class/powercap/intel-rapl:*; do
+              [ -r "$z/energy_uj" ] || continue
+              echo "$(cat $z/name) $(cat $z/energy_uj) ''${z##*:}"
+            done | awk '{n=$1; sub(/-[0-9]+$/, "", n); if (n ~ /^(package|core|uncore|dram|psys)$/) printf "node_rapl_%s_joules_total{index=\"%s\"} %.6f\n", n, $3, $2 / 1e6}' > /run/stella-metrics/rapl.prom.tmp
+            mv /run/stella-metrics/rapl.prom.tmp /run/stella-metrics/rapl.prom
             line="$(date +%s)"
             for z in /sys/class/powercap/intel-rapl:0 /sys/class/powercap/intel-rapl:0:0 /sys/class/powercap/intel-rapl:0:1; do
               line="$line $(cat $z/energy_uj) $(cat $z/max_energy_range_uj)"

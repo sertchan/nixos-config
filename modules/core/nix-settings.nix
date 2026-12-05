@@ -42,10 +42,10 @@ in {
 
     gc = {
       automatic = true;
-      options = "--delete-older-than 14d";
+      options = "--delete-older-than 7d";
       persistent = true;
       randomizedDelaySec = "30min";
-      dates = "weekly";
+      dates = "daily";
     };
 
     optimise = {

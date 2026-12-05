@@ -68,6 +68,28 @@ in {
   systemd = {
     settings.Manager.DefaultLimitNOFILE = "65536:524288";
     tmpfiles.settings."10-intel-pstate"."/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost".w.argument = "1";
+    services.hostmetrics-cpu = {
+      description = "Export turbostat package C-states, busy frequency and power for unprivileged readers";
+      wantedBy = ["multi-user.target"];
+      path = [pkgs.coreutils config.boot.kernelPackages.turbostat];
+      serviceConfig = {
+        RuntimeDirectory = "hostmetrics-cpu";
+        RuntimeDirectoryMode = "0755";
+        UMask = "0022";
+        Nice = 19;
+        IOSchedulingClass = "idle";
+        Restart = "always";
+        ExecStart = pkgs.writeShellScript "hostmetrics-cpu" ''
+          out=/run/hostmetrics-cpu
+          columns=Busy%,Bzy_MHz,PkgTmp,PkgWatt,CorWatt,GFXWatt,Pkg%pc2,Pkg%pc6,Pkg%pc8,Pkg%pc10
+          while :; do
+            turbostat --quiet --Summary --show "$columns" --interval 5 --num_iterations 1 > $out/turbostat.tmp 2>/dev/null
+            echo "at $(date +%s)" >> $out/turbostat.tmp
+            mv $out/turbostat.tmp $out/turbostat
+          done
+        '';
+      };
+    };
     services.hostmetrics = {
       description = "Export root-only health counters (RAPL energy, NVMe SMART) for unprivileged readers";
       wantedBy = ["multi-user.target"];

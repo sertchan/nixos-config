@@ -2,6 +2,7 @@
   home.packages = with pkgs; [
     android-tools
     bc
+    antigravity-cli
     claude-code
     codex
     dust

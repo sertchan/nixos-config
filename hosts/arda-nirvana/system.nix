@@ -81,9 +81,8 @@ in {
         Restart = "always";
         ExecStart = pkgs.writeShellScript "hostmetrics-cpu" ''
           out=/run/hostmetrics-cpu
-          columns=Busy%,Bzy_MHz,PkgTmp,PkgWatt,CorWatt,GFXWatt,Pkg%pc2,Pkg%pc6,Pkg%pc8,Pkg%pc10
           while :; do
-            turbostat --quiet --Summary --show "$columns" --interval 5 --num_iterations 1 --out $out/turbostat.tmp
+            turbostat --quiet --Summary --interval 5 --num_iterations 1 --out $out/turbostat.tmp || sleep 5
             echo "at $(date +%s)" >> $out/turbostat.tmp
             mv $out/turbostat.tmp $out/turbostat
           done

@@ -81,8 +81,8 @@ in {
         Restart = "always";
         ExecStart = pkgs.writeShellScript "hostmetrics" ''
           out=/run/hostmetrics
-          rapl_interval=5
-          smart_every=180
+          rapl_interval=1
+          smart_every=900
           n=0
           while :; do
             if [ $((n % smart_every)) -eq 0 ]; then

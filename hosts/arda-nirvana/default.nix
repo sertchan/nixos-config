@@ -26,7 +26,7 @@
     };
 
     system = {
-      audio.enable = true;
+      #audio.enable = true;
       bluetooth.enable = true;
     };
   };

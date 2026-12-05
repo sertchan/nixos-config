@@ -11,7 +11,7 @@
     function p(name, x) { if (x ~ /^[0-9.]+$/) printf "%s %s\n", name, x }
     NR == 1 { for (i = 1; i <= NF; i++) h[$i] = i; next }
     NR == 2 {
-      p("stella_cpu_instructions_per_cycle", v("IPC"))
+      p("stella_cpu_busy_mhz", v("Bzy_MHz"))
       p("stella_cpu_package_c2_percent", v("Pkg%pc2"))
       deep = ""
       for (k in h) if (k ~ /^Pk(g)?%pc([6-9]|10)$/ && $(h[k]) ~ /^[0-9.]+$/) deep += $(h[k])
@@ -34,7 +34,10 @@
       "stella_nvme_percentage_used\($l) \($h.percentage_used)",
       "stella_nvme_available_spare_percent\($l) \($h.available_spare)",
       "stella_nvme_media_errors_total\($l) \($h.media_errors)",
-      "stella_nvme_error_log_entries_total\($l) \($h.num_err_log_entries)"
+      "stella_nvme_error_log_entries_total\($l) \($h.num_err_log_entries)",
+      (.nvme_error_information_log.table[0]? // empty
+        | "stella_nvme_last_error_code\($l) \(.status_field.status_code_type * 256 + .status_field.status_code)",
+          "stella_nvme_last_error_queue\($l) \(.submission_queue_id)")
   '';
   perfProm = pkgs.writeText "perf-prom.awk" ''
     BEGIN {
@@ -51,6 +54,7 @@
       for (c in busy) if (c in name) printf "stella_gpu_%s_busy_percent %.2f\n", name[c], busy[c] / (span * 1e9) * 100 > out
       if (seen_rd) printf "stella_memory_read_bytes_per_second %.0f\n", rd * 1048576 / span > out
       if (seen_wr) printf "stella_memory_write_bytes_per_second %.0f\n", wr * 1048576 / span > out
+      if (seen_ins) printf "stella_cpu_instructions_total %.0f\nstella_cpu_cycles_total %.0f\n", ins, cyc > out
       close(out)
       system("mv " out " /run/stella-metrics/perf.prom")
       delete busy
@@ -65,6 +69,8 @@
         if ($2 + 0 > busy[c]) busy[c] = $2 + 0
       } else if (ev ~ /data_read/ && $3 ~ /MiB/) { rd += $2; seen_rd = 1 }
       else if (ev ~ /data_write/ && $3 ~ /MiB/) { wr += $2; seen_wr = 1 }
+      else if (ev ~ /instructions/) { ins += $2; seen_ins = 1 }
+      else if (ev ~ /cycles/) { cyc += $2 }
       fflush()
     }
   '';
@@ -95,6 +101,7 @@ in {
       "net.ipv4.ip_local_port_range" = "10240 65535";
       "net.core.netdev_max_backlog" = 16384;
       "net.ipv4.tcp_fastopen" = 3;
+      "kernel.task_delayacct" = 1;
     };
     extraModulePackages = [];
     tmp.useTmpfs = true;
@@ -148,7 +155,7 @@ in {
               ev="$ev,$(basename "$d")/$(basename "$e")/"
             done
           done
-          [ -n "$ev" ] || exec sleep infinity
+          ev="$ev,instructions,cycles"
           perf stat -a -x, -I 5000 -e "''${ev#,}" -- sleep infinity 2>&1 >/dev/null | awk -f ${perfProm}
         '';
       };

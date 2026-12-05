@@ -42,7 +42,7 @@ in {
 
     gc = {
       automatic = true;
-      options = "--delete-older-than 7d";
+      options = "--delete-older-than 3d";
       persistent = true;
       randomizedDelaySec = "30min";
       dates = "daily";

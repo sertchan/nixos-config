@@ -1,4 +1,8 @@
-{pkgs, ...}: let
+{
+  osConfig,
+  pkgs,
+  ...
+}: let
   themeName = "adw-gtk3-dark";
   iconThemeName = "Adwaita";
 
@@ -35,9 +39,12 @@ in {
     };
   };
 
-  dconf.settings."org/gnome/desktop/interface" = {
-    color-scheme = "prefer-dark";
-    gtk-theme = themeName;
-    icon-theme = iconThemeName;
+  dconf = {
+    enable = osConfig.programs.dconf.enable;
+    settings."org/gnome/desktop/interface" = {
+      color-scheme = "prefer-dark";
+      gtk-theme = themeName;
+      icon-theme = iconThemeName;
+    };
   };
 }

@@ -12,6 +12,7 @@
     NR == 1 { for (i = 1; i <= NF; i++) h[$i] = i; next }
     NR == 2 {
       p("stella_cpu_busy_mhz", v("Bzy_MHz"))
+      p("stella_cpu_package_power_limited_percent", v("PKG_%"))
       p("stella_cpu_package_c2_percent", v("Pkg%pc2"))
       deep = ""
       for (k in h) if (k ~ /^Pk(g)?%pc([6-9]|10)$/ && $(h[k]) ~ /^[0-9.]+$/) deep += $(h[k])

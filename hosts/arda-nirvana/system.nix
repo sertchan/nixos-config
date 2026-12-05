@@ -23,7 +23,7 @@ in {
       luks.devices.cryptroot.device = "/dev/disk/by-uuid/f85a37d0-02ef-497d-833d-2fb4288814ae";
     };
     kernelModules = ["kvm-intel"];
-    kernelParams = ["mem_sleep_default=deep" "video=eDP-1:d" "consoleblank=120"];
+    kernelParams = ["mem_sleep_default=deep" "video=eDP-1:d"];
     kernel.sysctl = {
       "vm.swappiness" = 180;
       "vm.page-cluster" = 0;

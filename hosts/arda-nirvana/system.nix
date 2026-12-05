@@ -2,6 +2,7 @@
   config,
   lib,
   modulesPath,
+  pkgs,
   ...
 }: let
   inherit (lib.modules) mkDefault;
@@ -67,6 +68,39 @@ in {
   systemd = {
     settings.Manager.DefaultLimitNOFILE = "65536:524288";
     tmpfiles.settings."10-intel-pstate"."/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost".w.argument = "1";
+    services.hostmetrics = {
+      description = "Export root-only health counters (RAPL energy, NVMe SMART) for unprivileged readers";
+      wantedBy = ["multi-user.target"];
+      path = [pkgs.coreutils pkgs.smartmontools];
+      serviceConfig = {
+        RuntimeDirectory = "hostmetrics";
+        RuntimeDirectoryMode = "0755";
+        UMask = "0022";
+        Nice = 19;
+        IOSchedulingClass = "idle";
+        Restart = "always";
+        ExecStart = pkgs.writeShellScript "hostmetrics" ''
+          out=/run/hostmetrics
+          rapl_interval=5
+          smart_every=180
+          n=0
+          while :; do
+            if [ $((n % smart_every)) -eq 0 ]; then
+              smartctl --json=c --all /dev/nvme0 > $out/smart.json.tmp || true
+              mv $out/smart.json.tmp $out/smart.json
+            fi
+            line="$(date +%s)"
+            for z in /sys/class/powercap/intel-rapl:0 /sys/class/powercap/intel-rapl:0:0 /sys/class/powercap/intel-rapl:0:1; do
+              line="$line $(cat $z/energy_uj) $(cat $z/max_energy_range_uj)"
+            done
+            echo "$line" > $out/rapl.tmp
+            mv $out/rapl.tmp $out/rapl
+            n=$((n + 1))
+            sleep $rapl_interval
+          done
+        '';
+      };
+    };
   };
 
   fileSystems = {

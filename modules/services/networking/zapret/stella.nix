@@ -17,12 +17,25 @@
   stellaGid = 2470;
   stellaQueue = zapret2.firewall.queue + 2;
   stellaConnectionMark = "0x08000000";
+  dnsPort = 53;
+  dnsTcpLengthPrefix = 2;
+  dnsHeader = 12;
+  dnsLabelLength = 1;
+  firstNameCharacter = 1;
+  dnsTcpSplitInsideName = dnsTcpLengthPrefix + dnsHeader + dnsLabelLength + firstNameCharacter;
 
   hostlistFreeProfiles =
     map (name: ["--name=stella-${name}"] ++ filter (arg: !hasPrefix "--hostlist" arg) zapret2.profiles.${name}.parameters)
     (attrNames zapret2.profiles);
 
-  profileArgs = concatLists (intersperse ["--new"] hostlistFreeProfiles);
+  dnsOverTcpProfile = [
+    "--name=stella-dns-tcp"
+    "--filter-tcp=${toString dnsPort}"
+    "--payload=all"
+    "--lua-desync=multisplit:pos=${toString dnsTcpSplitInsideName}:payload=all"
+  ];
+
+  profileArgs = concatLists (intersperse ["--new"] (hostlistFreeProfiles ++ [dnsOverTcpProfile]));
 in
   mkIf cfg.enable {
     users = {
@@ -45,6 +58,7 @@ in
         ct mark & ${stellaConnectionMark} == 0 return
         meta mark & $DESYNC_MARK != 0 return
         meta l4proto tcp tcp dport $TCP_PORT ct original packets $PKT queue num ${toString stellaQueue} bypass
+        meta l4proto tcp tcp dport ${toString dnsPort} ct original packets $PKT queue num ${toString stellaQueue} bypass
       }
       chain stella_skip_hostlist {
         type filter hook postrouting priority 100; policy accept;

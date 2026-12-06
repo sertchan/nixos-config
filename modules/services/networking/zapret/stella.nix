@@ -18,7 +18,6 @@
   stellaQueue = zapret2.firewall.queue + 2;
   stellaConnectionMark = "0x08000000";
   dnsPort = 53;
-  dnsLengthPrefixEnd = 2;
 
   hostlistFreeProfiles =
     map (name: ["--name=stella-${name}"] ++ filter (arg: !hasPrefix "--hostlist" arg) zapret2.profiles.${name}.parameters)
@@ -32,14 +31,7 @@
     "--lua-desync=drop"
   ];
 
-  dnsOverTcpProfile = [
-    "--name=stella-dns-tcp"
-    "--filter-tcp=${toString dnsPort}"
-    "--payload=known,unknown"
-    "--lua-desync=multisplit:pos=${toString dnsLengthPrefixEnd}"
-  ];
-
-  profileArgs = concatLists (intersperse ["--new"] (hostlistFreeProfiles ++ [dnsOverUdpProfile dnsOverTcpProfile]));
+  profileArgs = concatLists (intersperse ["--new"] (hostlistFreeProfiles ++ [dnsOverUdpProfile]));
 in
   mkIf cfg.enable {
     users = {
@@ -61,7 +53,7 @@ in
         ip6 daddr @local6 return
         ct mark & ${stellaConnectionMark} == 0 return
         meta mark & $DESYNC_MARK != 0 return
-        meta l4proto tcp tcp dport { ${toString dnsPort}, 80, 443 } ct original packets $PKT queue num ${toString stellaQueue} bypass
+        meta l4proto tcp tcp dport $TCP_PORT ct original packets $PKT queue num ${toString stellaQueue} bypass
         meta l4proto udp udp dport ${toString dnsPort} ct original packets $PKT queue num ${toString stellaQueue} bypass
       }
       chain stella_skip_hostlist {
@@ -75,7 +67,7 @@ in
         ip saddr @local4 return
         ip6 saddr @local6 return
         ct mark & ${stellaConnectionMark} == 0 return
-        meta mark & $DESYNC_MARK == 0 meta l4proto tcp tcp sport { ${toString dnsPort}, 80, 443 } ct reply packets $PKT queue num ${toString stellaQueue} bypass
+        meta mark & $DESYNC_MARK == 0 meta l4proto tcp tcp sport $TCP_PORT ct reply packets $PKT queue num ${toString stellaQueue} bypass
       }
     '';
 

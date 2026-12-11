@@ -1,32 +1,42 @@
 * {
   font-family: "Adwaita Sans";
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 #window {
-  background-color: rgba(10, 10, 10, 0.92);
+  background-color: alpha(@base, 0.92);
+  box-shadow: inset 0 0 0 2px alpha(@foreground, 0.16);
   color: @foreground;
   border: none;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 
 #outer-box {
-  padding: 20px;
+  padding: 12px;
 }
 
 #input {
+  background-color: alpha(@foreground, 0.08);
+  color: @foreground;
   border: none;
+  border-radius: 8px;
+  box-shadow: none;
+  outline: none;
   padding: 8px 12px;
+  font-weight: 600;
+}
+
+#input:focus {
+  box-shadow: inset 0 0 0 2px alpha(@foreground, 0.16);
 }
 
 #scroll {
-  margin-top: 20px;
-  margin-bottom: 20px;
+  margin: 12px 0 0;
 }
 
 #img {
-  padding-right: 10px;
+  padding-right: 8px;
 }
 
 #text {
@@ -34,14 +44,17 @@
 }
 
 #text:selected {
-  color: white;
+  color: @foreground;
+  font-weight: 600;
 }
 
 #entry {
-  padding: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  outline: none;
 }
 
 #entry:selected {
-  background: alpha(@foreground, 0.14);
-  color: transparent;
+  background: alpha(@foreground, 0.18);
+  outline: none;
 }

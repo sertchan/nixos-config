@@ -1,5 +1,8 @@
 {pkgs, ...}: {
-  home.packages = [pkgs.mold];
+  home.packages = [
+    pkgs.cargo-sweep
+    pkgs.mold
+  ];
 
   programs.cargo = {
     enable = true;

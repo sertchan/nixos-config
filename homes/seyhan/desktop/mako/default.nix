@@ -1,9 +1,8 @@
 {osConfig, ...}: let
   inherit (osConfig.modules.style) colors;
 
-  surface = "#0a0a0a";
-  criticalSurface = "#140505";
-  dimmedText = "#a0a0a0";
+  criticalSurface = "#221616";
+  dimmedText = "#a5a5a5";
 in {
   services.mako = {
     enable = true;
@@ -26,30 +25,30 @@ in {
       "outer-margin" = "8";
       margin = "0";
       padding = "12,16";
-      "border-size" = 1;
-      "border-radius" = 0;
+      "border-size" = 2;
+      "border-radius" = 12;
       icons = 1;
       "max-icon-size" = 64;
       "icon-location" = "left";
-      "icon-border-radius" = 0;
+      "icon-border-radius" = 8;
       markup = 1;
-      "background-color" = "${surface}e6";
+      "background-color" = "${colors.base}e6";
       "text-color" = colors.foreground;
-      "border-color" = "${colors.foreground}26";
+      "border-color" = "${colors.foreground}29";
       "progress-color" = "over ${colors.good}cc";
     };
 
     extraConfig = ''
       [urgency=low]
-      background-color=${surface}b3
+      background-color=${colors.base}b3
       text-color=${dimmedText}
       border-color=${colors.foreground}1a
       progress-color=over ${colors.warning}88
 
       [urgency=normal]
-      background-color=${surface}e6
+      background-color=${colors.base}e6
       text-color=${colors.foreground}
-      border-color=${colors.foreground}26
+      border-color=${colors.foreground}29
       progress-color=over ${colors.good}cc
 
       [urgency=critical]

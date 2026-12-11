@@ -63,6 +63,12 @@ in {
 
   nixpkgs.config.allowUnfree = true;
 
+  systemd.services.nix-gc.serviceConfig = {
+    Nice = 19;
+    CPUSchedulingPolicy = "idle";
+    IOSchedulingClass = "idle";
+  };
+
   programs.nh = {
     enable = true;
     flake = mkDefault "${config.users.users.seyhan.home}/sertchan/nixos-config";

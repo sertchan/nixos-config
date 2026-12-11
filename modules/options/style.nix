@@ -14,11 +14,11 @@ in {
     colors = mkOption {
       type = attrsOf str;
       default = {
-        base = "#0f0f0f";
-        foreground = "#ffffff";
-        good = "#00ff00";
-        warning = "#ffff00";
-        critical = "#ff0000";
+        base = "#161616";
+        foreground = "#f2f2f2";
+        good = "#81df89";
+        warning = "#eac66e";
+        critical = "#ff9490";
       };
       description = ''
         Colours that more than one program draws with, written as #rrggbb

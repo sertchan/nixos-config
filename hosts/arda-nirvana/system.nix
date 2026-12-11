@@ -218,6 +218,7 @@ in {
               "/dev/cpu_dma_latency r"
             ];
             CapabilityBoundingSet = "CAP_SYS_RAWIO CAP_SYS_ADMIN CAP_DAC_READ_SEARCH";
+            SystemCallFilter = ["@system-service" "perf_event_open"];
             ExecStart = getExe (pkgs.writeShellApplication {
               name = "hostmetrics-cpu";
               runtimeInputs = [pkgs.coreutils pkgs.gawk config.boot.kernelPackages.turbostat];

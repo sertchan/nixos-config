@@ -43,7 +43,7 @@ _: {
       memory_usage.symbol = "M: ";
       time = {
         disabled = false;
-        style = "bold gray";
+        style = "bold bright-black";
         format = "[$time]($style)";
       };
     };

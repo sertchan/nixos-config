@@ -108,7 +108,6 @@ in {
     tmp.useTmpfs = true;
   };
 
-  services.thermald.enable = true;
   services.logind.settings.Login = {
     HandleLidSwitch = "ignore";
     HandleLidSwitchDocked = "ignore";

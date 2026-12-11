@@ -1,16 +1,13 @@
 {pkgs, ...}: let
+  inherit (builtins) readFile;
+
   wofiToggle = pkgs.writeShellApplication {
     name = "wofi-toggle";
     runtimeInputs = [
       pkgs.wofi
       pkgs.procps
     ];
-    text = ''
-      if pgrep -x "wofi" > /dev/null; then
-        pkill -x "wofi" || true
-      fi
-      wofi --show drun
-    '';
+    text = readFile ./wofi-toggle.sh;
   };
 in {
   home.packages = [wofiToggle];

@@ -63,7 +63,9 @@ in {
     CapabilityBoundingSet = desyncCapabilities;
     KeyringMode = "private";
     LockPersonality = true;
+    Nice = -10;
     NoNewPrivileges = true;
+    OOMScoreAdjust = -500;
     PrivateDevices = true;
     PrivateTmp = true;
     ProtectClock = true;

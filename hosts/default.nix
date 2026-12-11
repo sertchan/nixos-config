@@ -6,7 +6,7 @@
   systemOptions = modulePath + /options/system.nix;
   styleOptions = modulePath + /options/style.nix;
   core = modulePath + /core;
-  #desktop = modulePath + /desktop;
+  desktop = modulePath + /desktop;
 
   bluetooth = modulePath + /hardware/bluetooth.nix;
   intelGpu = modulePath + /hardware/intel-gpu.nix;
@@ -32,7 +32,7 @@ in {
       homes
 
       core
-      #desktop
+      desktop
 
       bluetooth
       intelGpu

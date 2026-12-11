@@ -1,6 +1,7 @@
 layer-rule {
     match namespace="notifications"
     match namespace="wofi"
+    geometry-corner-radius 12
     background-effect {
         blur true
         xray false
@@ -9,6 +10,7 @@ layer-rule {
 layer-rule {
     match namespace="waybar"
     popups {
+        geometry-corner-radius 12
         background-effect {
             blur true
             xray false

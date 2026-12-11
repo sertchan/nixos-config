@@ -5,11 +5,16 @@
 }: let
   inherit (lib.modules) mkDefault;
 
-  gib = 1024 * 1024 * 1024;
+  mib = 1024 * 1024;
+  gib = 1024 * mib;
+  downloadBufferBytes = 64 * mib;
   collectBelow = 5 * gib;
   stopCollectingAt = 10 * gib;
 in {
   nix = {
+    daemonCPUSchedPolicy = "batch";
+    daemonIOSchedClass = "idle";
+
     settings = {
       use-xdg-base-directories = true;
       flake-registry = "/etc/nix/registry.json";
@@ -27,6 +32,8 @@ in {
       sandbox-fallback = false;
       extra-platforms = config.boot.binfmt.emulatedSystems;
       connect-timeout = 5;
+      download-buffer-size = downloadBufferBytes;
+      fallback = true;
       http-connections = 50;
       log-lines = 30;
       keep-going = true;

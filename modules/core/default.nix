@@ -6,6 +6,7 @@
     ./packages.nix
     ./security.nix
     ./shell.nix
+    ./system.nix
     ./users.nix
   ];
 }

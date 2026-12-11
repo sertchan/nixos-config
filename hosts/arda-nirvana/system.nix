@@ -5,7 +5,37 @@
   pkgs,
   ...
 }: let
+  inherit (lib.meta) getExe;
   inherit (lib.modules) mkDefault;
+
+  metricsHardening = {
+    Nice = 19;
+    IOSchedulingClass = "idle";
+    Restart = "always";
+    UMask = "0022";
+    NoNewPrivileges = true;
+    ProtectSystem = "strict";
+    ReadWritePaths = ["/run/stella-metrics"];
+    ProtectHome = true;
+    PrivateTmp = true;
+    PrivateNetwork = true;
+    RestrictAddressFamilies = "none";
+    ProtectHostname = true;
+    ProtectClock = true;
+    ProtectKernelLogs = true;
+    ProtectKernelModules = true;
+    ProtectKernelTunables = true;
+    ProtectControlGroups = true;
+    LockPersonality = true;
+    MemoryDenyWriteExecute = true;
+    RestrictNamespaces = true;
+    RestrictRealtime = true;
+    RestrictSUIDSGID = true;
+    KeyringMode = "private";
+    SystemCallArchitectures = "native";
+    SystemCallFilter = "@system-service";
+  };
+
   turbostatProm = pkgs.writeText "turbostat-prom.awk" ''
     function v(k) { return (k in h) ? $(h[k]) : "" }
     function p(name, x) { if (x ~ /^[0-9.]+$/) printf "%s %s\n", name, x }
@@ -136,96 +166,121 @@ in {
 
   systemd = {
     settings.Manager.DefaultLimitNOFILE = "65536:524288";
-    tmpfiles.settings."10-intel-pstate"."/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost".w.argument = "1";
-    tmpfiles.rules = ["d /run/stella-metrics 0755 root root -"];
+    tmpfiles.settings = {
+      "10-intel-pstate"."/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost".w.argument = "1";
+      "10-stella-metrics"."/run/stella-metrics".d = {
+        mode = "0755";
+        user = "root";
+        group = "root";
+      };
+    };
     services = {
       stella-metrics-perf = {
         description = "Export GPU engine busy time and DRAM bandwidth from perf counters for unprivileged readers";
         wantedBy = ["multi-user.target"];
-        path = [pkgs.coreutils pkgs.gawk pkgs.perf];
-        serviceConfig = {
-          Nice = 19;
-          IOSchedulingClass = "idle";
-          Restart = "always";
-          RestartSec = 30;
-          ExecStart = pkgs.writeShellScript "stella-metrics-perf" ''
-            ev=""
-            for d in /sys/bus/event_source/devices/*; do
-              for e in "$d"/events/*-busy "$d"/events/data_read "$d"/events/data_write; do
-                [ -e "$e" ] || continue
-                ev="$ev,$(basename "$d")/$(basename "$e")/"
-              done
-            done
-            ev="$ev,instructions,cycles"
-            perf stat -a -x, -I 5000 -e "''${ev#,}" -- sleep infinity 2>&1 >/dev/null | awk -f ${perfProm}
-          '';
-        };
+        after = ["systemd-tmpfiles-setup.service"];
+        serviceConfig =
+          metricsHardening
+          // {
+            RestartSec = 30;
+            PrivateDevices = true;
+            CapabilityBoundingSet = "CAP_PERFMON CAP_SYS_ADMIN";
+            ExecStart = getExe (pkgs.writeShellApplication {
+              name = "stella-metrics-perf";
+              runtimeInputs = [pkgs.coreutils pkgs.gawk pkgs.perf];
+              text = ''
+                ev=""
+                for d in /sys/bus/event_source/devices/*; do
+                  for e in "$d"/events/*-busy "$d"/events/data_read "$d"/events/data_write; do
+                    [ -e "$e" ] || continue
+                    ev="$ev,$(basename "$d")/$(basename "$e")/"
+                  done
+                done
+                ev="$ev,instructions,cycles"
+                perf stat -a -x, -I 5000 -e "''${ev#,}" -- sleep infinity 2>&1 >/dev/null | awk -f ${perfProm}
+              '';
+            });
+          };
       };
       hostmetrics-cpu = {
         description = "Export turbostat package C-states, busy frequency and power for unprivileged readers";
         wantedBy = ["multi-user.target"];
-        path = [pkgs.coreutils pkgs.gawk config.boot.kernelPackages.turbostat];
-        serviceConfig = {
-          RuntimeDirectory = "hostmetrics-cpu";
-          RuntimeDirectoryMode = "0755";
-          UMask = "0022";
-          Nice = 19;
-          IOSchedulingClass = "idle";
-          Restart = "always";
-          ExecStart = pkgs.writeShellScript "hostmetrics-cpu" ''
-            out=/run/hostmetrics-cpu
-            while :; do
-              turbostat --quiet --Summary --interval 5 --num_iterations 1 --out $out/turbostat.tmp || sleep 5
-              echo "at $(date +%s)" >> $out/turbostat.tmp
-              mv $out/turbostat.tmp $out/turbostat
-              awk -F'\t' -f ${turbostatProm} $out/turbostat > /run/stella-metrics/cpu.prom.tmp
-              mv /run/stella-metrics/cpu.prom.tmp /run/stella-metrics/cpu.prom
-            done
-          '';
-        };
+        after = ["systemd-tmpfiles-setup.service"];
+        serviceConfig =
+          metricsHardening
+          // {
+            RuntimeDirectory = "hostmetrics-cpu";
+            RuntimeDirectoryMode = "0755";
+            DevicePolicy = "closed";
+            DeviceAllow = [
+              "char-cpu/msr r"
+              "/dev/cpu_dma_latency r"
+            ];
+            CapabilityBoundingSet = "CAP_SYS_RAWIO CAP_SYS_ADMIN CAP_DAC_READ_SEARCH";
+            ExecStart = getExe (pkgs.writeShellApplication {
+              name = "hostmetrics-cpu";
+              runtimeInputs = [pkgs.coreutils pkgs.gawk config.boot.kernelPackages.turbostat];
+              text = ''
+                out=/run/hostmetrics-cpu
+                while :; do
+                  turbostat --quiet --Summary --interval 5 --num_iterations 1 --out "$out/turbostat.tmp" || sleep 5
+                  echo "at $(date +%s)" >> "$out/turbostat.tmp"
+                  mv "$out/turbostat.tmp" "$out/turbostat"
+                  awk -F'\t' -f ${turbostatProm} "$out/turbostat" > /run/stella-metrics/cpu.prom.tmp
+                  mv /run/stella-metrics/cpu.prom.tmp /run/stella-metrics/cpu.prom
+                done
+              '';
+            });
+          };
       };
       hostmetrics = {
         description = "Export root-only health counters (RAPL energy, NVMe SMART) for unprivileged readers";
         wantedBy = ["multi-user.target"];
-        path = [pkgs.coreutils pkgs.gawk pkgs.jq pkgs.smartmontools];
-        serviceConfig = {
-          RuntimeDirectory = "hostmetrics";
-          RuntimeDirectoryMode = "0755";
-          UMask = "0022";
-          Nice = 19;
-          IOSchedulingClass = "idle";
-          Restart = "always";
-          ExecStart = pkgs.writeShellScript "hostmetrics" ''
-            out=/run/hostmetrics
-            rapl_interval=1
-            smart_every=60
-            n=0
-            while :; do
-              if [ $((n % smart_every)) -eq 0 ]; then
-                smartctl --json=c --all /dev/nvme0 > $out/smart.json.tmp || true
-                mv $out/smart.json.tmp $out/smart.json
-                for d in /dev/nvme[0-9]; do
-                  [ -e "$d" ] || continue
-                  smartctl --json=c --all "$d" | jq -r --arg d "''${d#/dev/}" -f ${nvmeProm} || true
-                done > /run/stella-metrics/nvme.prom.tmp
-                mv /run/stella-metrics/nvme.prom.tmp /run/stella-metrics/nvme.prom
-              fi
-              for z in /sys/class/powercap/intel-rapl:*; do
-                [ -r "$z/energy_uj" ] || continue
-                echo "$(cat $z/name) $(cat $z/energy_uj) ''${z##*:}"
-              done | awk '{n=$1; sub(/-[0-9]+$/, "", n); if (n ~ /^(package|core|uncore|dram|psys)$/) printf "node_rapl_%s_joules_total{index=\"%s\"} %.6f\n", n, $3, $2 / 1e6}' > /run/stella-metrics/rapl.prom.tmp
-              mv /run/stella-metrics/rapl.prom.tmp /run/stella-metrics/rapl.prom
-              line="$(date +%s)"
-              for z in /sys/class/powercap/intel-rapl:0 /sys/class/powercap/intel-rapl:0:0 /sys/class/powercap/intel-rapl:0:1; do
-                line="$line $(cat $z/energy_uj) $(cat $z/max_energy_range_uj)"
-              done
-              echo "$line" > $out/rapl.tmp
-              mv $out/rapl.tmp $out/rapl
-              n=$((n + 1))
-              sleep $rapl_interval
-            done
-          '';
-        };
+        after = ["systemd-tmpfiles-setup.service"];
+        serviceConfig =
+          metricsHardening
+          // {
+            RuntimeDirectory = "hostmetrics";
+            RuntimeDirectoryMode = "0755";
+            DevicePolicy = "closed";
+            DeviceAllow = ["char-nvme rw"];
+            CapabilityBoundingSet = "CAP_SYS_RAWIO CAP_SYS_ADMIN CAP_DAC_READ_SEARCH";
+            ExecStart = getExe (pkgs.writeShellApplication {
+              name = "hostmetrics";
+              runtimeInputs = [pkgs.coreutils pkgs.gawk pkgs.jq pkgs.smartmontools];
+              text = ''
+                out=/run/hostmetrics
+                rapl_interval=1
+                smart_every=60
+                n=0
+                while :; do
+                  if [ $((n % smart_every)) -eq 0 ]; then
+                    smartctl --json=c --all /dev/nvme0 > "$out/smart.json.tmp" || true
+                    mv "$out/smart.json.tmp" "$out/smart.json"
+                    for d in /dev/nvme[0-9]; do
+                      [ -e "$d" ] || continue
+                      smartctl --json=c --all "$d" | jq -r --arg d "''${d#/dev/}" -f ${nvmeProm} || true
+                    done > /run/stella-metrics/nvme.prom.tmp
+                    mv /run/stella-metrics/nvme.prom.tmp /run/stella-metrics/nvme.prom
+                  fi
+                  for z in /sys/class/powercap/intel-rapl:*; do
+                    [ -r "$z/energy_uj" ] && [ -r "$z/name" ] || continue
+                    echo "$(cat "$z/name") $(cat "$z/energy_uj") ''${z##*:}"
+                  done | awk '{n=$1; sub(/-[0-9]+$/, "", n); if (n ~ /^(package|core|uncore|dram|psys)$/) printf "node_rapl_%s_joules_total{index=\"%s\"} %.6f\n", n, $3, $2 / 1e6}' > /run/stella-metrics/rapl.prom.tmp
+                  mv /run/stella-metrics/rapl.prom.tmp /run/stella-metrics/rapl.prom
+                  line="$(date +%s)"
+                  for z in /sys/class/powercap/intel-rapl:0 /sys/class/powercap/intel-rapl:0:0 /sys/class/powercap/intel-rapl:0:1; do
+                    [ -r "$z/energy_uj" ] && [ -r "$z/max_energy_range_uj" ] || continue
+                    line="$line $(cat "$z/energy_uj") $(cat "$z/max_energy_range_uj")"
+                  done
+                  echo "$line" > "$out/rapl.tmp"
+                  mv "$out/rapl.tmp" "$out/rapl"
+                  n=$((n + 1))
+                  sleep "$rapl_interval"
+                done
+              '';
+            });
+          };
       };
     };
   };

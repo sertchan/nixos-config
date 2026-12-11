@@ -62,10 +62,26 @@ in {
     AmbientCapabilities = desyncCapabilities;
     CapabilityBoundingSet = desyncCapabilities;
     KeyringMode = "private";
+    LockPersonality = true;
     NoNewPrivileges = true;
+    PrivateDevices = true;
+    PrivateTmp = true;
+    ProtectClock = true;
+    ProtectControlGroups = true;
+    ProtectHome = true;
+    ProtectHostname = true;
+    ProtectKernelLogs = true;
+    ProtectKernelModules = true;
+    ProtectKernelTunables = true;
+    ProtectProc = "invisible";
     ProtectSystem = mkForce "strict";
+    RestrictAddressFamilies = "AF_INET AF_INET6 AF_NETLINK";
+    RestrictNamespaces = true;
+    RestrictRealtime = true;
+    RestrictSUIDSGID = true;
     SystemCallArchitectures = "native";
     SystemCallFilter = "@system-service";
+    UMask = "0077";
   };
 
   helperHardening = {

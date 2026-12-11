@@ -5,13 +5,18 @@
   ...
 }: let
   inherit (builtins) attrNames concatLists filter;
-  inherit (lib.strings) hasPrefix intersperse;
+  inherit (lib.strings) hasPrefix intersperse optionalString;
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkAfter mkIf;
 
   cfg = config.modules.services.zapret;
   zapret2 = config.services.zapret2;
   shared = import ./shared.nix {inherit config lib;};
+
+  packetFilter = direction:
+    if zapret2.firewall.maxPackets == null
+    then "ct direction ${direction}"
+    else "ct ${direction} packets $PKT";
 
   stellaGroup = "stella-dpi";
   stellaGid = 2470;
@@ -52,26 +57,26 @@ in
       }
       chain stella_post {
         type filter hook postrouting priority 99; policy accept;
-        oifname != $WAN return
+        ${optionalString (zapret2.firewall.interfaces != null) "oifname != $WAN return"}
         ip daddr @local4 return
         ip6 daddr @local6 return
         ct mark & ${stellaConnectionMark} == 0 return
         meta mark & $DESYNC_MARK != 0 return
-        meta l4proto tcp tcp dport $TCP_PORT ct original packets $PKT queue num ${toString stellaQueue} bypass
-        meta l4proto tcp tcp dport ${toString dnsPort} ct original packets $PKT queue num ${toString stellaQueue} bypass
+        meta l4proto tcp tcp dport $TCP_PORT ${packetFilter "original"} queue num ${toString stellaQueue} bypass
+        meta l4proto tcp tcp dport ${toString dnsPort} ${packetFilter "original"} queue num ${toString stellaQueue} bypass
       }
       chain stella_skip_hostlist {
         type filter hook postrouting priority 100; policy accept;
         ct mark & ${stellaConnectionMark} == 0 return
-        meta l4proto tcp tcp dport $TCP_PORT ct original packets $PKT meta mark & $DESYNC_MARK == 0 meta mark set meta mark | $DESYNC_MARK
+        meta l4proto tcp tcp dport $TCP_PORT ${packetFilter "original"} meta mark & $DESYNC_MARK == 0 meta mark set meta mark | $DESYNC_MARK
       }
       chain stella_pre {
         type filter hook prerouting priority -102; policy accept;
-        iifname != $WAN return
+        ${optionalString (zapret2.firewall.interfaces != null) "iifname != $WAN return"}
         ip saddr @local4 return
         ip6 saddr @local6 return
         ct mark & ${stellaConnectionMark} == 0 return
-        meta mark & $DESYNC_MARK == 0 meta l4proto tcp tcp sport $TCP_PORT ct reply packets $PKT queue num ${toString stellaQueue} bypass
+        meta mark & $DESYNC_MARK == 0 meta l4proto tcp tcp sport $TCP_PORT ${packetFilter "reply"} queue num ${toString stellaQueue} bypass
       }
     '';
 

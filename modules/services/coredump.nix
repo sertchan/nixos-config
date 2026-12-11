@@ -1,4 +1,6 @@
 {
+  boot.kernel.sysctl."fs.suid_dumpable" = 0;
+
   systemd = {
     coredump.settings.Coredump = {
       Storage = "none";

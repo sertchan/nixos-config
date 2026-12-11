@@ -25,19 +25,19 @@
     text = ''
       repository=${stateDir}/repository
       deployed=${stateDir}/deployed
-      branch=${cfg.branch}
+      branch="${cfg.branch}"
       expected=${cfg.fingerprint}
 
       if [ ! -d "$repository/.git" ]; then
-        git clone --quiet --no-checkout ${cfg.repository} "$repository"
+        git -c core.hooksPath=/dev/null clone --quiet --no-checkout "${cfg.repository}" "$repository"
       fi
-      git -C "$repository" fetch --quiet --force origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+      git -C "$repository" -c core.hooksPath=/dev/null fetch --quiet --force origin "+refs/heads/$branch:refs/remotes/origin/$branch"
       rev=$(git -C "$repository" rev-parse "refs/remotes/origin/$branch")
 
       GNUPGHOME=$(mktemp -d)
       export GNUPGHOME
-      trap 'rm -rf "$GNUPGHOME"' EXIT
-      gpg --batch --quiet --import ${cfg.key}
+      trap 'rm -rf "$GNUPGHOME" "${stateDir}/result"' EXIT
+      gpg --batch --quiet --import "${cfg.key}"
 
       status=$(git -C "$repository" log -1 --format=%G? "$rev")
       signer=$(git -C "$repository" log -1 --format=%GP "$rev")
@@ -55,13 +55,17 @@
 
       if [ -s "$deployed" ]; then
         last=$(cat "$deployed")
+        if [ "$last" = "$rev" ]; then
+          echo "already on $rev"
+          exit 0
+        fi
         if ! git -C "$repository" merge-base --is-ancestor "$last" "$rev"; then
           echo "refusing $rev: it does not descend from the deployed $last"
           exit 1
         fi
       fi
 
-      git -C "$repository" -c advice.detachedHead=false checkout --quiet --force --detach "$rev"
+      git -C "$repository" -c core.hooksPath=/dev/null -c advice.detachedHead=false checkout --quiet --force --detach "$rev"
       cd ${stateDir}
       nixos-rebuild build --flake "$repository#${cfg.host}"
 
@@ -142,6 +146,15 @@ in {
           ExecStart = getExe upgrade;
           StateDirectory = unit;
           StateDirectoryMode = "0700";
+          UMask = "0077";
+          KeyringMode = "private";
+          LockPersonality = true;
+          ProtectClock = true;
+          ProtectHostname = true;
+          ProtectKernelLogs = true;
+          RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
+          RestrictRealtime = true;
+          SystemCallArchitectures = "native";
         };
         startAt = cfg.dates;
         after = ["network-online.target"];

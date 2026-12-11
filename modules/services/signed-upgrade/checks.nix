@@ -69,6 +69,8 @@
       first=$(git rev-parse HEAD)
       expect ok "$(run)" "a head signed by the owner switches"
       expect "$first" "$(cat $T/state/deployed)" "the deployed commit is recorded"
+      expect ok "$(run)" "the same deployed head succeeds without switching again"
+      expect 1 "$(grep -c 'nixos-rebuild switch' $T/log)" "the same deployed head skips nixos-rebuild switch"
       commit two "$owner" $T/owner --no-gpg-sign
       expect refused "$(run)" "an unsigned head is refused"
       commit three "$stranger" $T/stranger -S

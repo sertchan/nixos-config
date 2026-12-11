@@ -13,7 +13,11 @@ window#waybar {
 }
 
 button {
+  min-width: 0;
+  padding: 0;
   border: none;
+  outline: none;
+  box-shadow: none;
   background-image: none;
 }
 
@@ -24,9 +28,9 @@ button {
 #io,
 #time {
   background-color: @base;
-  box-shadow: inset 0 0 0 2px alpha(@foreground, 0.1);
+  box-shadow: inset 0 0 0 2px alpha(@foreground, 0.16);
   border-radius: 12px;
-  margin: 3px 2px;
+  margin: 0;
 }
 
 #connectivity,
@@ -37,75 +41,20 @@ button {
 }
 
 #workspaces {
-  padding: 0 4px;
+  padding: 4px;
 }
 
 #window {
   padding: 0 12px;
 }
 
-window#waybar.empty #window {
+window#waybar.empty #window,
+#connectivity.empty {
   min-width: 0;
   margin: 0;
   padding: 0;
   background-color: transparent;
   box-shadow: none;
-}
-
-#connectivity > *:first-child > *,
-#system > *:first-child > *,
-#io > *:first-child > *,
-#time > *:first-child > * {
-  padding-left: 12px;
-}
-
-#connectivity > *:last-child > *,
-#system > *:last-child > *,
-#io > *:last-child > *,
-#time > *:last-child > * {
-  padding-right: 12px;
-}
-
-#connectivity > * + * > *,
-#system > * + * > *,
-#io > * + * > *,
-#time > * + * > * {
-  background-image: linear-gradient(
-    to bottom,
-    alpha(@foreground, 0) 20%,
-    alpha(@foreground, 0.16) 40%,
-    alpha(@foreground, 0.16) 60%,
-    alpha(@foreground, 0) 80%
-  );
-  background-repeat: no-repeat;
-  background-size: 1px 100%;
-  background-position: left;
-}
-
-#workspaces button {
-  padding: 0 8px;
-  margin: 2px;
-  border-radius: 9px;
-  color: gray;
-  background-color: transparent;
-  transition:
-    background-color 150ms ease-in-out,
-    color 150ms ease-in-out;
-}
-
-#workspaces button:hover {
-  background-color: alpha(@foreground, 0.08);
-  color: @foreground;
-}
-
-#workspaces button.active {
-  background-color: alpha(@foreground, 0.14);
-  color: @foreground;
-}
-
-#workspaces button:only-child {
-  background-color: transparent;
-  color: gray;
 }
 
 #clock,
@@ -123,6 +72,75 @@ window#waybar.empty #window {
   padding: 0 4px;
 }
 
+#connectivity > *:first-child > *,
+#system > *:first-child > *,
+#io > *:first-child > *,
+#time > *:first-child > * {
+  padding-left: 12px;
+}
+
+#connectivity > *:last-child > *,
+#system > *:last-child > *,
+#io > *:last-child > *,
+#time > *:last-child > * {
+  padding-right: 12px;
+}
+
+#connectivity > *:first-child > #tray {
+  padding-left: 8px;
+}
+
+#connectivity > *:last-child > #tray {
+  padding-right: 8px;
+}
+
+#connectivity > * + * > *,
+#system > * + * > *,
+#io > * + * > *,
+#time > * + * > * {
+  background-image: linear-gradient(
+    to bottom,
+    alpha(@foreground, 0) 20%,
+    alpha(@foreground, 0.22) 40%,
+    alpha(@foreground, 0.22) 60%,
+    alpha(@foreground, 0) 80%
+  );
+  background-repeat: no-repeat;
+  background-size: 1px 100%;
+  background-position: left;
+}
+
+#workspaces button {
+  min-width: 0;
+  padding: 0 8px;
+  margin: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  color: alpha(@foreground, 0.65);
+  background-color: transparent;
+  transition:
+    background-color 150ms ease-in-out,
+    color 150ms ease-in-out;
+}
+
+#workspaces button + button {
+  margin-left: 2px;
+}
+
+#workspaces button:hover:not(:only-child) {
+  background-color: alpha(@foreground, 0.1);
+  color: @foreground;
+}
+
+#workspaces button.active:not(:only-child) {
+  background-color: alpha(@foreground, 0.18);
+  color: @foreground;
+}
+
+#workspaces button.urgent {
+  color: @critical;
+}
+
 #tray > .passive {
   -gtk-icon-effect: dim;
   opacity: 0.6;
@@ -134,82 +152,131 @@ window#waybar.empty #window {
 
 #tray > .needs-attention {
   -gtk-icon-effect: highlight;
+}
+
+#tray > .needs-attention > image {
   background-color: alpha(@critical, 0.3);
   border-radius: 8px;
 }
 
-#tray > button {
+#tray > widget > image {
   padding: 0 4px;
+  margin: 4px 0;
   border-radius: 8px;
   transition: background-color 150ms ease-in-out;
 }
 
-#tray > button:hover {
+#tray > widget:hover > image {
   background-color: alpha(@foreground, 0.1);
 }
 
 window.popup,
-decoration {
+window.popup decoration,
+.csd.popup decoration,
+tooltip.csd decoration,
+decoration,
+.window-frame {
   background-color: transparent;
   background-image: none;
   box-shadow: none;
   border: none;
-}
-
-decoration {
   border-radius: 0;
+  margin: 0;
+  padding: 0;
 }
 
-.window-frame {
-  background-color: transparent;
-  box-shadow: none;
+menu,
+.csd menu,
+.context-menu,
+.csd .context-menu {
+  background-color: @base;
+  box-shadow: inset 0 0 0 2px alpha(@foreground, 0.16);
   border: none;
+  border-radius: 12px;
+  padding: 4px;
   margin: 0;
 }
 
-menu {
-  background-color: alpha(@base, 0.85);
-  border: 1px solid alpha(@foreground, 0.12);
-  border-radius: 0;
-  padding: 6px;
-  margin: 4px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
-}
-
-menu menuitem {
-  padding: 6px 12px;
-  margin: 2px 0;
-  border-radius: 0;
+menu menuitem,
+.csd menu menuitem {
+  min-height: 20px;
+  padding: 4px 12px;
+  margin: 0;
+  border-radius: 8px;
   color: @foreground;
   font-size: 13px;
+  font-weight: normal;
   background-color: transparent;
   transition:
-    background-color 120ms ease-in-out,
-    color 120ms ease-in-out;
+    background-color 150ms ease-in-out,
+    color 150ms ease-in-out;
+}
+
+menu menuitem + menuitem {
+  margin-top: 2px;
 }
 
 menu menuitem:hover,
 menu menuitem:selected,
 menu menuitem:focus {
-  background-color: alpha(@foreground, 0.12);
+  background-color: alpha(@foreground, 0.18);
   color: @foreground;
 }
 
 menu menuitem:disabled {
-  color: alpha(@foreground, 0.35);
+  color: alpha(@foreground, 0.45);
   background-color: transparent;
 }
 
 menu separator {
-  background-color: alpha(@foreground, 0.12);
+  background-color: transparent;
+  background-image: linear-gradient(
+    to right,
+    alpha(@foreground, 0) 8%,
+    alpha(@foreground, 0.22) 25%,
+    alpha(@foreground, 0.22) 75%,
+    alpha(@foreground, 0) 92%
+  );
   min-height: 1px;
-  margin: 4px 6px;
+  margin: 4px 8px;
 }
 
 menu menuitem arrow {
-  color: alpha(@foreground, 0.7);
+  color: alpha(@foreground, 0.65);
   min-height: 14px;
   min-width: 14px;
+}
+
+menu menuitem arrow:dir(ltr) {
+  margin-left: 8px;
+}
+
+menu menuitem arrow:dir(rtl) {
+  margin-right: 8px;
+}
+
+menu > arrow,
+menu > arrow.top,
+menu > arrow.bottom {
+  background-color: @base;
+  border: none;
+  border-radius: 8px;
+  box-shadow: none;
+  color: alpha(@foreground, 0.65);
+  min-height: 16px;
+  min-width: 16px;
+  padding: 4px;
+  margin: 0;
+}
+
+menu > arrow:hover {
+  background-color: alpha(@foreground, 0.1);
+  color: @foreground;
+}
+
+menu > arrow:disabled {
+  color: transparent;
+  background-color: transparent;
 }
 
 menu menuitem check,
@@ -225,16 +292,19 @@ menu menuitem radio:checked {
 }
 
 tooltip {
-  background-color: alpha(@base, 0.85);
-  border: 1px solid alpha(@foreground, 0.12);
+  background-color: @base;
+  box-shadow: inset 0 0 0 2px alpha(@foreground, 0.16);
+  border: none;
   border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  margin: 0;
+  padding: 0;
 }
 
 tooltip label {
   color: @foreground;
-  padding: 4px 8px;
+  padding: 6px 12px;
   font-size: 12px;
+  font-weight: normal;
 }
 
 #network {

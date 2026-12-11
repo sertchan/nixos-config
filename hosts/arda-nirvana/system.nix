@@ -8,6 +8,10 @@
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkDefault;
 
+  mib = 1024 * 1024;
+  dirtyBackgroundBytes = 64 * mib;
+  dirtyBytes = 256 * mib;
+
   metricsHardening = {
     Nice = 19;
     IOSchedulingClass = "idle";
@@ -120,7 +124,10 @@ in {
         "rtsx_usb_sdmmc"
       ];
       kernelModules = [];
-      luks.devices.cryptroot.device = "/dev/disk/by-uuid/f85a37d0-02ef-497d-833d-2fb4288814ae";
+      luks.devices.cryptroot = {
+        device = "/dev/disk/by-uuid/f85a37d0-02ef-497d-833d-2fb4288814ae";
+        bypassWorkqueues = true;
+      };
     };
     kernelModules = ["kvm-intel"];
     kernelParams = ["mem_sleep_default=deep" "video=eDP-1:d"];
@@ -129,6 +136,9 @@ in {
       "vm.page-cluster" = 0;
       "vm.watermark_boost_factor" = 0;
       "vm.watermark_scale_factor" = 125;
+      "vm.dirty_background_bytes" = dirtyBackgroundBytes;
+      "vm.dirty_bytes" = dirtyBytes;
+      "vm.vfs_cache_pressure" = 50;
       "net.ipv4.ip_local_port_range" = "10240 65535";
       "net.core.netdev_max_backlog" = 16384;
       "net.ipv4.tcp_fastopen" = 3;
@@ -291,12 +301,18 @@ in {
     "/" = {
       device = "/dev/mapper/cryptroot";
       fsType = "ext4";
+      options = [
+        "noatime"
+        "lazytime"
+      ];
     };
     "/boot" = {
       device = "/dev/disk/by-label/NIXBOOT";
       fsType = "vfat";
     };
   };
+
+  nix.settings.max-jobs = 4;
 
   networking.useDHCP = mkDefault true;
   nixpkgs.hostPlatform = mkDefault "x86_64-linux";

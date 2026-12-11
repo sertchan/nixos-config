@@ -1,5 +1,6 @@
 {
   imports = [
+    ./cargo
     ./firefox
     ./git
     ./gpg

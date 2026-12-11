@@ -6,24 +6,30 @@ pkgs.writeShellApplication {
     pkgs.alejandra
     pkgs.statix
     pkgs.deadnix
+    pkgs.stylua
   ];
   text = ''
     root=$(git rev-parse --show-toplevel)
     cd "$root"
 
-    mapfile -t staged < <(git diff --cached --name-only --diff-filter=ACMR -- '*.nix')
+    mapfile -t stagedNix < <(git diff --cached --name-only --diff-filter=ACMR -- '*.nix')
+    mapfile -t stagedLua < <(git diff --cached --name-only --diff-filter=ACMR -- '*.lua')
 
-    if [ ''${#staged[@]} -eq 0 ]; then
+    if [ ''${#stagedNix[@]} -eq 0 ] && [ ''${#stagedLua[@]} -eq 0 ]; then
       exit 0
     fi
 
     fail=0
 
-    alejandra --check "''${staged[@]}" || fail=1
+    if [ ''${#stagedNix[@]} -gt 0 ]; then
+      alejandra --check "''${stagedNix[@]}" || fail=1
+      statix check . || fail=1
+      deadnix --fail "''${stagedNix[@]}" || fail=1
+    fi
 
-    statix check . || fail=1
-
-    deadnix --fail "''${staged[@]}" || fail=1
+    if [ ''${#stagedLua[@]} -gt 0 ]; then
+      stylua --check "''${stagedLua[@]}" || fail=1
+    fi
 
     if [ "$fail" -ne 0 ]; then
       echo

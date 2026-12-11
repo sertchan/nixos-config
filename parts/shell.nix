@@ -7,6 +7,7 @@ in
       pkgs.alejandra
       pkgs.deadnix
       pkgs.statix
+      pkgs.stylua
       pkgs.treefmt
       preCommit
     ];

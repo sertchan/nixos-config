@@ -185,6 +185,7 @@ in {
             RestartSec = 30;
             PrivateDevices = true;
             CapabilityBoundingSet = "CAP_PERFMON CAP_SYS_ADMIN";
+            SystemCallFilter = ["@system-service" "perf_event_open"];
             ExecStart = getExe (pkgs.writeShellApplication {
               name = "stella-metrics-perf";
               runtimeInputs = [pkgs.coreutils pkgs.gawk pkgs.perf];

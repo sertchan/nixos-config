@@ -11,6 +11,7 @@
   mib = 1024 * 1024;
   dirtyBackgroundBytes = 64 * mib;
   dirtyBytes = 256 * mib;
+  socketDefaultBufferBytes = mib;
 
   metricsHardening = {
     Nice = 19;
@@ -140,6 +141,9 @@ in {
       "vm.dirty_bytes" = dirtyBytes;
       "vm.vfs_cache_pressure" = 50;
       "net.ipv4.ip_local_port_range" = "10240 65535";
+      "net.ipv4.ip_local_reserved_ports" = "40000-44095";
+      "net.core.rmem_default" = socketDefaultBufferBytes;
+      "net.core.wmem_default" = socketDefaultBufferBytes;
       "net.core.netdev_max_backlog" = 16384;
       "net.ipv4.tcp_fastopen" = 3;
       "kernel.task_delayacct" = 1;
@@ -259,7 +263,7 @@ in {
             CapabilityBoundingSet = "CAP_SYS_RAWIO CAP_SYS_ADMIN CAP_DAC_READ_SEARCH";
             ExecStart = getExe (pkgs.writeShellApplication {
               name = "hostmetrics";
-              runtimeInputs = [pkgs.coreutils pkgs.gawk pkgs.jq pkgs.smartmontools];
+              runtimeInputs = [pkgs.coreutils pkgs.jq pkgs.smartmontools];
               text = ''
                 out=/run/hostmetrics
                 rapl_interval=1
@@ -267,25 +271,40 @@ in {
                 n=0
                 while :; do
                   if [ $((n % smart_every)) -eq 0 ]; then
-                    smartctl --json=c --all /dev/nvme0 > "$out/smart.json.tmp" || true
-                    mv "$out/smart.json.tmp" "$out/smart.json"
+                    : > /run/stella-metrics/nvme.prom.tmp
                     for d in /dev/nvme[0-9]; do
                       [ -e "$d" ] || continue
-                      smartctl --json=c --all "$d" | jq -r --arg d "''${d#/dev/}" -f ${nvmeProm} || true
-                    done > /run/stella-metrics/nvme.prom.tmp
+                      smartctl --json=c --all "$d" > "$out/smart.json.tmp" || true
+                      jq -r --arg d "''${d#/dev/}" -f ${nvmeProm} "$out/smart.json.tmp" >> /run/stella-metrics/nvme.prom.tmp || true
+                      if [ "$d" = "/dev/nvme0" ]; then
+                        mv "$out/smart.json.tmp" "$out/smart.json"
+                      else
+                        rm -f "$out/smart.json.tmp"
+                      fi
+                    done
                     mv /run/stella-metrics/nvme.prom.tmp /run/stella-metrics/nvme.prom
                   fi
+                  : > /run/stella-metrics/rapl.prom.tmp
                   for z in /sys/class/powercap/intel-rapl:*; do
                     [ -r "$z/energy_uj" ] && [ -r "$z/name" ] || continue
-                    echo "$(cat "$z/name") $(cat "$z/energy_uj") ''${z##*:}"
-                  done | awk '{n=$1; sub(/-[0-9]+$/, "", n); if (n ~ /^(package|core|uncore|dram|psys)$/) printf "node_rapl_%s_joules_total{index=\"%s\"} %.6f\n", n, $3, $2 / 1e6}' > /run/stella-metrics/rapl.prom.tmp
+                    read -r name < "$z/name"
+                    read -r uj < "$z/energy_uj"
+                    base="''${name%-[0-9]*}"
+                    case "$base" in
+                      package | core | uncore | dram | psys)
+                        printf 'node_rapl_%s_joules_total{index="%s"} %d.%06d\n' "$base" "''${z##*:}" $((uj / 1000000)) $((uj % 1000000)) >> /run/stella-metrics/rapl.prom.tmp
+                        ;;
+                    esac
+                  done
                   mv /run/stella-metrics/rapl.prom.tmp /run/stella-metrics/rapl.prom
-                  line="$(date +%s)"
+                  printf -v line '%(%s)T' -1
                   for z in /sys/class/powercap/intel-rapl:0 /sys/class/powercap/intel-rapl:0:0 /sys/class/powercap/intel-rapl:0:1; do
                     [ -r "$z/energy_uj" ] && [ -r "$z/max_energy_range_uj" ] || continue
-                    line="$line $(cat "$z/energy_uj") $(cat "$z/max_energy_range_uj")"
+                    read -r uj < "$z/energy_uj"
+                    read -r max_uj < "$z/max_energy_range_uj"
+                    line="$line $uj $max_uj"
                   done
-                  echo "$line" > "$out/rapl.tmp"
+                  printf '%s\n' "$line" > "$out/rapl.tmp"
                   mv "$out/rapl.tmp" "$out/rapl"
                   n=$((n + 1))
                   sleep "$rapl_interval"
@@ -304,6 +323,7 @@ in {
       options = [
         "noatime"
         "lazytime"
+        "commit=30"
       ];
     };
     "/boot" = {

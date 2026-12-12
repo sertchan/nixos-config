@@ -2,10 +2,10 @@
   config,
   lib,
 }: let
-  inherit (builtins) attrValues head length;
+  inherit (builtins) attrNames attrValues head length replaceStrings;
   inherit (lib.attrsets) filterAttrs mapAttrsToList;
-  inherit (lib.lists) filter imap0 last optionals sort unique;
-  inherit (lib.strings) splitString;
+  inherit (lib.lists) filter imap0 optionals sort unique;
+  inherit (lib.strings) toLower;
 
   cfg = config.modules.services.realityProxy;
 
@@ -18,10 +18,15 @@
   replayWindow = "1m";
   servicePort = 10443;
 
-  encryptedResolver = splitString "#" (head config.networking.nameservers);
-  dotPort = 853;
+  dnsPort = 53;
+  tunnelResolver = "10.53.0.53";
   dohPort = 443;
   dohPath = "/dns-query";
+  firstDeviceOctet = 10;
+
+  deviceAddress = index: "127.0.0.${toString (firstDeviceOctet + index)}";
+  deviceHost = name: replaceStrings [" " "."] ["-" "-"] (toLower name);
+  deviceTag = index: "device-${toString index}";
 
   camouflagesOf = users: sort (a: b: a < b) (unique (map (user: user.camouflage) (attrValues users)));
 
@@ -58,6 +63,7 @@
     users,
   }: let
     reality = realityInbounds users;
+    devices = attrNames users;
     inners = reality.list;
 
     frontRules =
@@ -82,13 +88,31 @@
       timestamp = false;
     };
 
-    dns.servers = [
-      {
-        type = "local";
-        tag = "system";
-      }
-    ];
-
+    dns = {
+      servers =
+        [
+          {
+            type = "local";
+            tag = "system";
+          }
+        ]
+        ++ imap0 (index: _: {
+          type = "udp";
+          tag = deviceTag index;
+          server = cfg.clientResolver.address;
+          server_port = cfg.clientResolver.port;
+          inet4_bind_address = deviceAddress index;
+        })
+        devices;
+      rules =
+        imap0 (index: name: {
+          auth_user = [name];
+          server = deviceTag index;
+        })
+        devices;
+      final = "system";
+      disable_cache = true;
+    };
     inbounds =
       optionals reality.fronted [
         {
@@ -138,6 +162,10 @@
       rules =
         optionals reality.fronted frontRules
         ++ [
+          {
+            port = [dnsPort];
+            action = "hijack-dns";
+          }
           {action = "resolve";}
           {
             ip_is_private = true;
@@ -156,25 +184,21 @@
     dns = {
       servers = [
         {
-          type = "tls";
+          type = "tcp";
           tag = "remote";
-          server = head encryptedResolver;
-          server_port = dotPort;
-          tls = {
-            enabled = true;
-            server_name = last encryptedResolver;
-          };
+          server = tunnelResolver;
+          server_port = dnsPort;
           detour = "proxy";
         }
         {
           type = "https";
           tag = "bootstrap";
-          server = head encryptedResolver;
+          server = cfg.bootstrapResolver.address;
           server_port = dohPort;
           path = dohPath;
           tls = {
             enabled = true;
-            server_name = last encryptedResolver;
+            server_name = cfg.bootstrapResolver.serverName;
           };
         }
       ];
@@ -236,7 +260,7 @@
 
   fillProfile = ''.[$name] | .outbounds[0].uuid = $uuid | .outbounds[0].tls.reality.public_key = $public_key | .outbounds[0].tls.reality.short_id = $short_id'';
 in {
-  inherit secretDir servicePort mkSettings mkClientProfile fillProfile;
+  inherit secretDir servicePort deviceAddress deviceHost mkSettings mkClientProfile fillProfile;
   user = config.users.users.sing-box.name;
   group = config.users.groups.sing-box.name;
 }

@@ -3,8 +3,9 @@
   lib,
   ...
 }: let
-  inherit (builtins) attrNames attrValues match;
-  inherit (lib.lists) all any;
+  inherit (builtins) attrNames attrValues listToAttrs match;
+  inherit (lib.attrsets) nameValuePair;
+  inherit (lib.lists) all any imap0;
   inherit (lib.modules) mkForce mkIf mkRemovedOptionModule;
   inherit (lib.options) literalExpression mkEnableOption mkOption;
   inherit (lib.types) attrsOf enum port str submodule;
@@ -69,6 +70,45 @@ in {
         it out fails to evaluate
         no default, so a host that leaves it out fails to evaluate
       '';
+    };
+
+    clientResolver = {
+      address = mkOption {
+        type = str;
+        default = "127.0.0.53";
+        example = "127.0.0.1";
+        description = ''
+          Loopback resolver that answers the DNS queries clients send through the
+          tunnel
+
+          Each client's queries leave from its own 127.0.0.x address, named after
+          the client in /etc/hosts, so a resolver that logs by source address tells
+          the devices apart
+        '';
+      };
+
+      port = mkOption {
+        type = port;
+        default = 53;
+        description = "Port of modules.services.realityProxy.clientResolver.address";
+      };
+    };
+
+    bootstrapResolver = {
+      address = mkOption {
+        type = str;
+        default = "1.1.1.1";
+        description = ''
+          DNS over HTTPS server a client asks for the endpoint before the tunnel is
+          up, so the network it sits on never sees the name
+        '';
+      };
+
+      serverName = mkOption {
+        type = str;
+        default = "cloudflare-dns.com";
+        description = "TLS name of modules.services.realityProxy.bootstrapResolver.address";
+      };
     };
 
     users = mkOption {
@@ -194,6 +234,8 @@ in {
     };
 
     networking = {
+      hosts = listToAttrs (imap0 (index: name: nameValuePair (shared.deviceAddress index) [(shared.deviceHost name)]) (attrNames cfg.users));
+
       firewall.extraInputRules = ''
         tcp dport ${toString shared.servicePort} ct original proto-dst ${toString cfg.port} accept
       '';

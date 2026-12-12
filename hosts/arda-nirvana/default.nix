@@ -1,4 +1,4 @@
-{
+{config, ...}: {
   imports = [
     ./system.nix
     ./tlp.nix
@@ -23,9 +23,14 @@
         operator = "seyhan";
       };
       zapret.enable = true;
+      pihole.enable = true;
       realityProxy = {
         enable = true;
         endpoint = "seyhan.mooo.com";
+        clientResolver = {
+          address = "127.0.0.1";
+          inherit (config.modules.services.pihole) port;
+        };
         users = {
           "Arda iPhone 13" = {};
           "Arda iPad Pro 11-inch M5" = {};

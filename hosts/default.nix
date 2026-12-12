@@ -13,7 +13,7 @@
 
   coredump = modulePath + /services/coredump.nix;
   signedUpgrade = modulePath + /services/signed-upgrade;
-  dnsContentBlocking = modulePath + /services/networking/dns-content-blocking.nix;
+  pihole = modulePath + /services/networking/pihole;
   wireshark = modulePath + /services/networking/wireshark.nix;
   zapret = modulePath + /services/networking/zapret;
   realityProxy = modulePath + /services/networking/reality-proxy;
@@ -40,7 +40,7 @@ in {
 
       coredump
       signedUpgrade
-      dnsContentBlocking
+      pihole
       wireshark
       zapret
       realityProxy

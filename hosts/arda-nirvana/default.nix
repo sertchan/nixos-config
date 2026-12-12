@@ -23,6 +23,10 @@
         operator = "seyhan";
       };
       zapret.enable = true;
+      wireguardServer = {
+        enable = true;
+        endpoint = "192.168.1.187";
+      };
     };
 
     system = {

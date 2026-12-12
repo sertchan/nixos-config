@@ -3,15 +3,12 @@
   lib,
   ...
 }: let
-  inherit (lib.lists) head;
   inherit (lib.modules) mkForce mkIf;
-  inherit (lib.strings) splitString;
 
   cfg = config.modules.services.pihole;
 
   loopbacks = ["127.0.0.1" "::1"];
   servedStaleSeconds = 86400;
-  upstreamAddresses = map (upstream: head (splitString "@" upstream)) cfg.upstreams;
 in {
   config = mkIf cfg.enable {
     services.unbound = {
@@ -43,15 +40,11 @@ in {
     systemd.services.unbound.serviceConfig = {
       AmbientCapabilities = mkForce [""];
       CapabilityBoundingSet = mkForce [""];
-      DevicePolicy = "closed";
-      IPAddressAllow = ["localhost"] ++ upstreamAddresses;
-      IPAddressDeny = "any";
       KeyringMode = "private";
       LockPersonality = true;
       PrivateIPC = true;
       PrivateUsers = true;
       RemoveIPC = true;
-      RestrictAddressFamilies = mkForce "AF_UNIX AF_INET AF_INET6";
       RestrictSUIDSGID = true;
       SystemCallErrorNumber = "EPERM";
       SystemCallFilter = mkForce ["@system-service" "~@privileged @resources"];

@@ -18,7 +18,7 @@
       T=$TMPDIR/harness
       mkdir -p $T/fake $T/state $T/current/bin $T/owner $T/stranger
       chmod 700 $T/owner $T/stranger
-      printf '#!%s\necho "nixos-rebuild $*" >>%s/log\nif [ "$1" = switch ] && [ -e %s/fail ]; then exit 1; fi\n' ${bash} $T $T >$T/fake/nixos-rebuild
+      printf '#!%s\necho "nixos-rebuild $*" >>%s/log\nif [ "$1" = switch ] && [ -e %s/fail ]; then exit 1; fi\nif [ "$1" = switch ] && [ -e %s/hang ]; then sleep 600; fi\n' ${bash} $T $T $T >$T/fake/nixos-rebuild
       printf '#!%s\necho "nix-env $*" >>%s/log\n' ${bash} $T >$T/fake/nix-env
       printf '#!%s\necho "switch-to-configuration $*" >>%s/log\n' ${bash} $T >$T/current/bin/switch-to-configuration
       chmod +x $T/fake/* $T/current/bin/switch-to-configuration
@@ -38,9 +38,11 @@
         -e "s|${cfg.repository}|file://$T/origin.git|" \
         -e "s|${cfg.key}|$T/owner.asc|" \
         -e "s|expected=${cfg.fingerprint}|expected=$owner|" \
-        -e "s|/run/current-system|$T/current|" $script >$T/upgrade
+        -e "s|/run/current-system|$T/current|" \
+        -e "s|timeout --kill-after=[0-9]* [0-9]* nixos-rebuild|timeout --kill-after=1 2 nixos-rebuild|" $script >$T/upgrade
       chmod +x $T/upgrade
       grep -q "expected=$owner" $T/upgrade
+      grep -q "timeout --kill-after=1 2 nixos-rebuild switch" $T/upgrade
 
       git init --quiet --bare $T/origin.git
       git init --quiet -b main $T/work
@@ -89,6 +91,14 @@
       grep -q "nix-env --profile /nix/var/nix/profiles/system --set $T/current" $T/log
       grep -q "switch-to-configuration switch" $T/log
       echo "PASS a failed switch returns to the previous system"
+      rm $T/fail $T/log
+      commit six "$owner" $T/owner -S
+      touch $T/hang
+      expect refused "$(run)" "a switch that hangs is stopped and exits nonzero"
+      expect "$second" "$(cat $T/state/deployed)" "a hung switch keeps the deployed commit"
+      grep -q "nix-env --profile /nix/var/nix/profiles/system --set $T/current" $T/log
+      grep -q "switch-to-configuration switch" $T/log
+      echo "PASS a hung switch returns to the previous system"
       touch $out
     '';
 in {

@@ -12,6 +12,7 @@
   cfg = config.modules.services.signedUpgrade;
   unit = "signed-upgrade";
   stateDir = "/var/lib/${unit}";
+  switchKillGrace = 30;
 
   upgrade = pkgs.writeShellApplication {
     name = unit;
@@ -70,7 +71,7 @@
       nixos-rebuild build --flake "$repository#${cfg.host}"
 
       before=$(readlink -f /run/current-system)
-      if ! nixos-rebuild switch --flake "$repository#${cfg.host}"; then
+      if ! timeout --kill-after=${toString switchKillGrace} ${toString cfg.switchTimeout} nixos-rebuild switch --flake "$repository#${cfg.host}"; then
         echo "switch to $rev failed, returning to $before"
         nix-env --profile /nix/var/nix/profiles/system --set "$before"
         "$before/bin/switch-to-configuration" switch
@@ -111,6 +112,17 @@ in {
       type = types.path;
       default = ./owner.asc;
       description = "Public key file imported into a temporary keyring to check the signature";
+    };
+
+    switchTimeout = mkOption {
+      type = types.ints.positive;
+      default = 300;
+      description = ''
+        Seconds the switch may take before it is stopped and the previous system is restored
+
+        A unit caught in a restart loop holds its start job open, and without a limit the
+        switch waits on it forever and the rollback never runs
+      '';
     };
 
     operator = mkOption {

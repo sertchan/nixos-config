@@ -109,9 +109,6 @@ in {
     systemd.services.pihole-ftl.serviceConfig = {
       AmbientCapabilities = mkForce [""];
       CapabilityBoundingSet = mkForce [""];
-      DevicePolicy = "closed";
-      IPAddressAllow = "localhost";
-      IPAddressDeny = "any";
       KeyringMode = "private";
       PrivateIPC = true;
       PrivateUsers = true;

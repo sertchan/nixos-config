@@ -42,21 +42,15 @@
     Group = ftl.group;
     ReadWritePaths = [ftl.configDirectory ftl.stateDirectory ftl.logDirectory];
     CapabilityBoundingSet = "";
-    DevicePolicy = "closed";
-    KeyringMode = "private";
     LockPersonality = true;
-    MemoryDenyWriteExecute = true;
     NoNewPrivileges = true;
     PrivateDevices = true;
     PrivateIPC = true;
     PrivateTmp = true;
-    PrivateUsers = true;
-    ProcSubset = "pid";
     ProtectClock = true;
     ProtectControlGroups = true;
     ProtectHome = true;
     ProtectHostname = true;
-    ProtectProc = "invisible";
     ProtectKernelLogs = true;
     ProtectKernelModules = true;
     ProtectKernelTunables = true;
@@ -67,8 +61,6 @@
     RestrictRealtime = true;
     RestrictSUIDSGID = true;
     SystemCallArchitectures = "native";
-    SystemCallErrorNumber = "EPERM";
-    SystemCallFilter = ["@system-service" "~@privileged @resources"];
     UMask = "0077";
   };
 in {

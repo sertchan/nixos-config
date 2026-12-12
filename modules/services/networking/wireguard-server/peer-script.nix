@@ -8,11 +8,13 @@
   inherit (lib.modules) mkIf;
 
   cfg = config.modules.services.wireguardServer;
-  shared = import ./shared.nix {inherit config;};
+  shared = import ./shared.nix {inherit config lib;};
+
+  obfuscation = pkgs.writeText "amneziawg-obfuscation" shared.obfuscationLines;
 
   makePeer = pkgs.writeShellApplication {
     name = "wg-peer";
-    runtimeInputs = with pkgs; [coreutils qrencode wireguard-tools];
+    runtimeInputs = with pkgs; [amneziawg-tools coreutils qrencode];
     text =
       ''
         server_key=${shared.privateKeyFile}
@@ -20,7 +22,8 @@
         port=${toString cfg.port}
         address_prefix=${cfg.addressPrefix}
         dns=${shared.serverAddress}
-        interface=${cfg.interface}
+        obfuscation=${obfuscation}
+        unit=amneziawg-${cfg.interface}
       ''
       + readFile ./wg-peer.sh;
   };

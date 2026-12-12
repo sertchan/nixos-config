@@ -56,8 +56,16 @@ in {
 
     lists = mkOption {
       type = listOf str;
-      default = ["https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.txt"];
-      description = "Blocklists gravity downloads, in any format Pi-hole reads";
+      default = [
+        "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.txt"
+        "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.txt"
+      ];
+      description = ''
+        Blocklists gravity downloads, in any format Pi-hole reads
+
+        These are the only lists Pi-hole keeps. A list added through the dashboard
+        or the API is removed on the next activation or boot
+      '';
     };
   };
 

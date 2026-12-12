@@ -32,7 +32,6 @@
   };
 
   dnsPort = 53;
-  firstQueryDataPackets = 1;
   dnsTcpLengthPrefix = 2;
   dnsHeader = 12;
   dnsLabelLength = 1;
@@ -59,7 +58,6 @@ in {
     "--filter-l3=${family}"
     "--filter-tcp=${toString dnsPort}"
     "--payload=all"
-    "--out-range=-d${toString firstQueryDataPackets}"
     "--lua-desync=fakedsplit:pos=${toString dnsTcpSplitInsideName}:tcp_md5:${fakeTtlOptions.${family}}:payload=all"
   ];
 

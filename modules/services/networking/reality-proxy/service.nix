@@ -9,7 +9,7 @@
   inherit (lib.types) listOf port str strMatching;
 
   cfg = config.modules.services.realityProxy;
-  shared = import ./shared.nix {inherit config;};
+  shared = import ./shared.nix {inherit config lib;};
 
   bindCapability = "CAP_NET_BIND_SERVICE";
 in {
@@ -113,6 +113,18 @@ in {
       };
     };
 
-    networking.firewall.allowedTCPPorts = [cfg.port];
+    networking = {
+      firewall.allowedTCPPorts = [cfg.port];
+
+      nftables.tables.reality-proxy-loopback = {
+        family = "inet";
+        content = ''
+          chain input {
+            type filter hook input priority filter - 1; policy accept;
+            iifname "lo" tcp dport ${toString cfg.port} reject with tcp reset
+          }
+        '';
+      };
+    };
   };
 }

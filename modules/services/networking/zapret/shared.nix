@@ -87,6 +87,7 @@ in {
 
   splitQueue = zapret2.firewall.queue + 1;
   splitCompletedMark = "0x20000000";
+  stellaConnectionMark = "0x08000000";
 
   strategy = ./lua/strategy.lua;
   strategyTest = ./lua/strategy-test.lua;

@@ -32,6 +32,7 @@ in
         ${optionalString (zapret2.firewall.interfaces != null) "iifname != $WAN return"}
         ip saddr @local4 return
         ip6 saddr @local6 return
+        ct mark & ${shared.stellaConnectionMark} != 0 return
         meta mark & $DESYNC_MARK == 0 meta l4proto tcp tcp sport ${toString shared.dnsPort} ${shared.packetFilter "reply"} queue num ${toString zapret2.firewall.queue} bypass
       }
     '';

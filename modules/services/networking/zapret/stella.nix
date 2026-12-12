@@ -18,7 +18,7 @@
   stellaGroup = "stella-dpi";
   stellaGid = 2470;
   stellaQueue = zapret2.firewall.queue + 2;
-  stellaConnectionMark = "0x08000000";
+  inherit (shared) stellaConnectionMark;
 
   hostlistFreeProfiles =
     map (name: ["--name=stella-${name}"] ++ filter (arg: !hasPrefix "--hostlist" arg) zapret2.profiles.${name}.parameters)

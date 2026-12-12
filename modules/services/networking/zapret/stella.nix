@@ -33,14 +33,15 @@
     map (name: ["--name=stella-${name}"] ++ filter (arg: !hasPrefix "--hostlist" arg) zapret2.profiles.${name}.parameters)
     (attrNames zapret2.profiles);
 
-  dnsOverTcpProfile = [
-    "--name=stella-dns-tcp"
+  dnsOverTcpProfiles = map (family: [
+    "--name=stella-dns-tcp-${family}"
+    "--filter-l3=${family}"
     "--filter-tcp=${toString dnsPort}"
     "--payload=all"
-    "--lua-desync=multisplit:pos=${toString dnsTcpSplitInsideName}:payload=all"
-  ];
+    "--lua-desync=fakedsplit:pos=${toString dnsTcpSplitInsideName}:tcp_md5:${shared.fakeTtlOptions.${family}}:payload=all"
+  ]) ["ipv4" "ipv6"];
 
-  profileArgs = concatLists (intersperse ["--new"] (hostlistFreeProfiles ++ [dnsOverTcpProfile]));
+  profileArgs = concatLists (intersperse ["--new"] (hostlistFreeProfiles ++ dnsOverTcpProfiles));
 in
   mkIf cfg.enable {
     users = {

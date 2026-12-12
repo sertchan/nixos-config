@@ -9,12 +9,7 @@
   cfg = config.modules.services.zapret;
   shared = import ./shared.nix {inherit config lib;};
 
-  fakeTtlFallback = "3";
-  fakeAutoTtl = "-1,3-20";
-  fakeTtlOptions = {
-    ipv4 = "ip_ttl=${fakeTtlFallback}:ip_autottl=${fakeAutoTtl}";
-    ipv6 = "ip6_ttl=${fakeTtlFallback}:ip6_autottl=${fakeAutoTtl}";
-  };
+  inherit (shared) fakeTtlOptions;
 
   mkProfiles = protocol: parameters:
     listToAttrs (map (family: let

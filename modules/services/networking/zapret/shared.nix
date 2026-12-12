@@ -24,6 +24,9 @@
   desyncCapabilities = "CAP_NET_ADMIN CAP_NET_RAW";
   nfqwsTasks = 8;
 
+  fakeTtlFallback = "3";
+  fakeAutoTtl = "-1,3-20";
+
   luaFile = file:
     if isPath file || hasPrefix "/" file
     then file
@@ -33,6 +36,11 @@
     map (profile: baseNameOf profile.hosts.autodetect.file)
     (filter (profile: profile.hosts.autodetect.enable) (attrValues zapret2.profiles));
 in {
+  fakeTtlOptions = {
+    ipv4 = "ip_ttl=${fakeTtlFallback}:ip_autottl=${fakeAutoTtl}";
+    ipv6 = "ip6_ttl=${fakeTtlFallback}:ip6_autottl=${fakeAutoTtl}";
+  };
+
   inherit
     stateDirectory
     stateDir

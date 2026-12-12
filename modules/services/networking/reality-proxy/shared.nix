@@ -18,6 +18,8 @@
 
   encryptedResolver = splitString "#" (head config.networking.nameservers);
   dotPort = 853;
+  dohPort = 443;
+  dohPath = "/dns-query";
 
   camouflagesOf = users: sort (a: b: a < b) (unique (map (user: user.camouflage) (attrValues users)));
 
@@ -162,8 +164,15 @@
           detour = "proxy";
         }
         {
-          type = "local";
+          type = "https";
           tag = "bootstrap";
+          server = head encryptedResolver;
+          server_port = dohPort;
+          path = dohPath;
+          tls = {
+            enabled = true;
+            server_name = last encryptedResolver;
+          };
         }
       ];
       final = "remote";

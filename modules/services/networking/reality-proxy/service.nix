@@ -60,9 +60,11 @@ in {
       example = "seyhan.mooo.com";
       description = ''
         Host name or address that clients dial
-
         It goes into the profile that reality-link serves. A name is resolved on
-        the client through its system resolver before the tunnel is up. It has
+        the client over DNS over HTTPS to the first entry of
+        networking.nameservers before the tunnel is up, so the network the
+        client sits on never sees it. It has no default, so a host that leaves
+        it out fails to evaluate
         no default, so a host that leaves it out fails to evaluate
       '';
     };

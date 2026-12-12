@@ -85,8 +85,12 @@ in {
             upstreams = ["${loopback}#${toString cfg.upstreamPort}"];
             domainNeeded = true;
             bogusPriv = true;
+            blocking.mode = "NULL";
           };
-          database.maxDBdays = queryRetentionDays;
+          database = {
+            maxDBdays = queryRetentionDays;
+            network.parseARPcache = false;
+          };
           ntp = {
             ipv4.active = false;
             ipv6.active = false;

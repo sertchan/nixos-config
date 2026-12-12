@@ -35,6 +35,7 @@ in {
           msg-cache-size = "64m";
           rrset-cache-size = "128m";
           aggressive-nsec = true;
+          deny-any = true;
           tcp-upstream = true;
           outgoing-num-tcp = concurrentTcpQueries;
           tcp-reuse-timeout = idleTcpReuseMilliseconds;

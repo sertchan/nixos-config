@@ -12,7 +12,8 @@
   cfg = config.modules.services.realityProxy;
   shared = import ./shared.nix {inherit config lib;};
 
-  bindCapability = "CAP_NET_BIND_SERVICE";
+  memoryCeiling = "512M";
+  taskCeiling = 512;
   fingerprints = ["chrome" "edge" "firefox" "ios" "safari"];
   clientName = "[A-Za-z0-9]([A-Za-z0-9 ._-]*[A-Za-z0-9])?";
 in {
@@ -35,10 +36,11 @@ in {
       type = port;
       default = 443;
       description = ''
-        TCP port the proxy listens on
+        TCP port clients dial
 
         443 is where the site that Reality imitates answers, so the port and the
-        handshake tell the same story
+        handshake tell the same story. nftables redirects it to an unprivileged
+        listener, so sing-box runs without any capability
       '';
     };
 
@@ -132,6 +134,10 @@ in {
         message = "modules.services.realityProxy has no clients, so nothing could ever connect. Add one under modules.services.realityProxy.users or disable the proxy";
       }
       {
+        assertion = cfg.port != shared.servicePort;
+        message = "modules.services.realityProxy.port is ${toString cfg.port}, the port sing-box itself listens on behind the redirect. Pick another public port";
+      }
+      {
         assertion = any (user: user.camouflage == cfg.probeCamouflage) (attrValues cfg.users);
         message = "modules.services.realityProxy.probeCamouflage is ${cfg.probeCamouflage}, which no client imitates, so probes would have nowhere to go. Set it to the camouflage of a client";
       }
@@ -149,13 +155,22 @@ in {
       wants = ["sing-box-reality-keys.service"];
       after = ["sing-box-reality-keys.service"];
       serviceConfig = {
-        AmbientCapabilities = mkForce ["" bindCapability];
-        CapabilityBoundingSet = mkForce ["" bindCapability];
+        AmbientCapabilities = mkForce [""];
+        CapabilityBoundingSet = mkForce [""];
+        DevicePolicy = "closed";
+        ExecPaths = ["/nix/store"];
+        InaccessiblePaths = ["-${shared.secretDir}"];
+        KeyringMode = "private";
         LockPersonality = true;
         MemoryDenyWriteExecute = true;
+        MemoryMax = memoryCeiling;
+        NoExecPaths = ["/"];
         NoNewPrivileges = true;
         PrivateDevices = true;
+        PrivateIPC = true;
         PrivateTmp = true;
+        PrivateUsers = true;
+        ProcSubset = "pid";
         ProtectClock = true;
         ProtectControlGroups = true;
         ProtectHome = true;
@@ -165,26 +180,35 @@ in {
         ProtectKernelTunables = true;
         ProtectProc = "invisible";
         ProtectSystem = "strict";
-        RestrictAddressFamilies = "AF_INET AF_INET6 AF_NETLINK AF_UNIX";
+        RemoveIPC = true;
+        RestrictAddressFamilies = "AF_INET AF_INET6 AF_NETLINK";
         RestrictNamespaces = true;
         RestrictRealtime = true;
         RestrictSUIDSGID = true;
         SystemCallArchitectures = "native";
-        SystemCallFilter = "@system-service";
+        SystemCallErrorNumber = "EPERM";
+        SystemCallFilter = ["@system-service" "~@privileged @resources"];
+        TasksMax = taskCeiling;
         UMask = "0077";
       };
     };
 
     networking = {
-      firewall.allowedTCPPorts = [cfg.port];
+      firewall.extraInputRules = ''
+        tcp dport ${toString shared.servicePort} ct original proto-dst ${toString cfg.port} accept
+      '';
 
       nftables = {
         tables.reality-proxy = {
           family = "inet";
           content = ''
+            chain prerouting {
+              type nat hook prerouting priority dstnat; policy accept;
+              iifname != "lo" tcp dport ${toString cfg.port} redirect to :${toString shared.servicePort}
+            }
             chain input {
               type filter hook input priority filter - 1; policy accept;
-              iifname "lo" tcp dport ${toString cfg.port} reject with tcp reset
+              iifname "lo" tcp dport ${toString shared.servicePort} reject with tcp reset
             }
             chain output {
               type filter hook output priority filter; policy accept;

@@ -16,6 +16,7 @@
   firstInnerPort = 44300;
   sniffedProtocols = ["tls"];
   replayWindow = "1m";
+  servicePort = 10443;
 
   encryptedResolver = splitString "#" (head config.networking.nameservers);
   dotPort = 853;
@@ -40,7 +41,7 @@
         port =
           if fronted
           then firstInnerPort + index
-          else cfg.port;
+          else servicePort;
       })
       camouflages;
   };
@@ -94,7 +95,7 @@
           type = "direct";
           tag = "front";
           listen = anyAddress;
-          listen_port = cfg.port;
+          listen_port = servicePort;
         }
       ]
       ++ map (inner: {
@@ -235,7 +236,7 @@
 
   fillProfile = ''.[$name] | .outbounds[0].uuid = $uuid | .outbounds[0].tls.reality.public_key = $public_key | .outbounds[0].tls.reality.short_id = $short_id'';
 in {
-  inherit secretDir mkSettings mkClientProfile fillProfile;
+  inherit secretDir servicePort mkSettings mkClientProfile fillProfile;
   user = config.users.users.sing-box.name;
   group = config.users.groups.sing-box.name;
 }

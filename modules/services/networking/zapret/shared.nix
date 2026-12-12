@@ -22,6 +22,7 @@
   addedIndex = "added.tsv";
 
   desyncCapabilities = "CAP_NET_ADMIN CAP_NET_RAW";
+  nfqwsTasks = 8;
 
   luaFile = file:
     if isPath file || hasPrefix "/" file
@@ -61,12 +62,16 @@ in {
   nfqwsHardening = {
     AmbientCapabilities = desyncCapabilities;
     CapabilityBoundingSet = desyncCapabilities;
+    DevicePolicy = "closed";
+    ExecPaths = ["/nix/store"];
     KeyringMode = "private";
     LockPersonality = true;
     Nice = -10;
+    NoExecPaths = ["/"];
     NoNewPrivileges = true;
     OOMScoreAdjust = -500;
     PrivateDevices = true;
+    PrivateIPC = true;
     PrivateTmp = true;
     ProtectClock = true;
     ProtectControlGroups = true;
@@ -77,12 +82,15 @@ in {
     ProtectKernelTunables = true;
     ProtectProc = "invisible";
     ProtectSystem = mkForce "strict";
+    RemoveIPC = true;
     RestrictAddressFamilies = "AF_INET AF_INET6 AF_NETLINK";
     RestrictNamespaces = true;
     RestrictRealtime = true;
     RestrictSUIDSGID = true;
     SystemCallArchitectures = "native";
-    SystemCallFilter = "@system-service";
+    SystemCallErrorNumber = "EPERM";
+    SystemCallFilter = ["@system-service" "~@resources"];
+    TasksMax = nfqwsTasks;
     UMask = "0077";
   };
 
@@ -96,10 +104,17 @@ in {
     ];
     StateDirectoryMode = "0700";
     CapabilityBoundingSet = "";
+    DevicePolicy = "closed";
+    ExecPaths = ["/nix/store"];
     LockPersonality = true;
+    MemoryDenyWriteExecute = true;
+    NoExecPaths = ["/"];
     NoNewPrivileges = true;
     PrivateDevices = true;
+    PrivateIPC = true;
     PrivateTmp = true;
+    PrivateUsers = true;
+    ProcSubset = "pid";
     ProtectClock = true;
     ProtectControlGroups = true;
     ProtectHome = true;
@@ -109,12 +124,14 @@ in {
     ProtectKernelTunables = true;
     ProtectProc = "invisible";
     ProtectSystem = "strict";
+    RemoveIPC = true;
     RestrictAddressFamilies = "AF_UNIX AF_NETLINK";
     RestrictNamespaces = true;
     RestrictRealtime = true;
     RestrictSUIDSGID = true;
     SystemCallArchitectures = "native";
-    SystemCallFilter = "@system-service";
+    SystemCallErrorNumber = "EPERM";
+    SystemCallFilter = ["@system-service" "~@privileged @resources"];
     UMask = "0077";
   };
 

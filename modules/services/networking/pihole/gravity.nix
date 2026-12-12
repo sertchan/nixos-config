@@ -101,7 +101,7 @@ in {
         description = "Refresh the Pi-hole blocklists";
         wantedBy = ["timers.target"];
         timerConfig = {
-          OnCalendar = "weekly";
+          OnCalendar = "daily";
           Persistent = true;
           RandomizedDelaySec = "1h";
         };

@@ -87,8 +87,8 @@ in {
       wants = ["sing-box-reality-keys.service"];
       after = ["sing-box-reality-keys.service"];
       serviceConfig = {
-        AmbientCapabilities = mkForce bindCapability;
-        CapabilityBoundingSet = mkForce bindCapability;
+        AmbientCapabilities = mkForce ["" bindCapability];
+        CapabilityBoundingSet = mkForce ["" bindCapability];
         LockPersonality = true;
         MemoryDenyWriteExecute = true;
         NoNewPrivileges = true;

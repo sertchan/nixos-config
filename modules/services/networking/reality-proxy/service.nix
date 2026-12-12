@@ -72,8 +72,8 @@ in {
         options = {
           camouflage = mkOption {
             type = str;
-            default = "www.apple.com";
-            example = "www.google.com";
+            default = "www.google.com";
+            example = "www.apple.com";
             description = ''
               Site whose TLS 1.3 handshake this client borrows
 
@@ -101,7 +101,6 @@ in {
         {
           "Arda iPhone 13" = {};
           "Arda Galaxy Tab S9 Ultra" = {
-            camouflage = "www.google.com";
             fingerprint = "chrome";
           };
         }

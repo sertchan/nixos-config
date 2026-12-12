@@ -2,15 +2,16 @@
   config,
   lib,
 }: let
-  inherit (builtins) attrValues head;
+  inherit (builtins) attrValues head length;
   inherit (lib.attrsets) filterAttrs mapAttrsToList;
-  inherit (lib.lists) filter imap0 last sort unique;
+  inherit (lib.lists) filter imap0 last optionals sort unique;
   inherit (lib.strings) splitString;
 
   cfg = config.modules.services.realityProxy;
 
   secretDir = "/var/lib/sing-box/reality";
   flow = "xtls-rprx-vision";
+  anyAddress = "::";
   loopback = "127.0.0.1";
   firstInnerPort = 44300;
   sniffedProtocols = ["tls"];
@@ -20,12 +21,26 @@
 
   camouflagesOf = users: sort (a: b: a < b) (unique (map (user: user.camouflage) (attrValues users)));
 
-  innerInbounds = users:
-    imap0 (index: camouflage: {
-      inherit camouflage;
-      tag = "reality-${camouflage}";
-      port = firstInnerPort + index;
-    }) (camouflagesOf users);
+  realityInbounds = users: let
+    camouflages = camouflagesOf users;
+    fronted = length camouflages > 1;
+  in {
+    inherit fronted;
+    list =
+      imap0 (index: camouflage: {
+        inherit camouflage;
+        tag = "reality-${camouflage}";
+        listen =
+          if fronted
+          then loopback
+          else anyAddress;
+        port =
+          if fronted
+          then firstInnerPort + index
+          else cfg.port;
+      })
+      camouflages;
+  };
 
   toInner = inner: {
     action = "route";
@@ -38,7 +53,25 @@
     secrets,
     users,
   }: let
-    inners = innerInbounds users;
+    reality = realityInbounds users;
+    inners = reality.list;
+
+    frontRules =
+      [
+        {
+          inbound = ["front"];
+          action = "sniff";
+          sniffer = sniffedProtocols;
+        }
+      ]
+      ++ map (inner:
+        {
+          inbound = ["front"];
+          domain = [inner.camouflage];
+        }
+        // toInner inner)
+      inners
+      ++ [({inbound = ["front"];} // toInner (head (filter (inner: inner.camouflage == cfg.probeCamouflage) inners)))];
   in {
     log = {
       level = "warn";
@@ -53,18 +86,17 @@
     ];
 
     inbounds =
-      [
+      optionals reality.fronted [
         {
           type = "direct";
           tag = "front";
-          listen = "::";
+          listen = anyAddress;
           listen_port = cfg.port;
         }
       ]
       ++ map (inner: {
         type = "vless";
-        inherit (inner) tag;
-        listen = loopback;
+        inherit (inner) tag listen;
         listen_port = inner.port;
         users =
           mapAttrsToList (name: _: {
@@ -99,22 +131,8 @@
       final = "direct";
       default_domain_resolver = "system";
       rules =
-        [
-          {
-            inbound = ["front"];
-            action = "sniff";
-            sniffer = sniffedProtocols;
-          }
-        ]
-        ++ map (inner:
-          {
-            inbound = ["front"];
-            domain = [inner.camouflage];
-          }
-          // toInner inner)
-        inners
+        optionals reality.fronted frontRules
         ++ [
-          ({inbound = ["front"];} // toInner (head (filter (inner: inner.camouflage == cfg.probeCamouflage) inners)))
           {action = "resolve";}
           {
             ip_is_private = true;

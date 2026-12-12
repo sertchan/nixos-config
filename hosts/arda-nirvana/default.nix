@@ -30,7 +30,6 @@
           "Arda iPhone 13" = {};
           "Arda iPad Pro 11-inch M5" = {};
           "Arda Galaxy Tab S9 Ultra" = {
-            camouflage = "www.google.com";
             fingerprint = "chrome";
           };
         };

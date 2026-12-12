@@ -59,6 +59,7 @@ in {
       default = [
         "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.txt"
         "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.txt"
+        "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/doh.txt"
       ];
       description = ''
         Blocklists gravity downloads, in any format Pi-hole reads
@@ -108,6 +109,9 @@ in {
     systemd.services.pihole-ftl.serviceConfig = {
       AmbientCapabilities = mkForce [""];
       CapabilityBoundingSet = mkForce [""];
+      DevicePolicy = "closed";
+      IPAddressAllow = "localhost";
+      IPAddressDeny = "any";
       KeyringMode = "private";
       PrivateIPC = true;
       PrivateUsers = true;

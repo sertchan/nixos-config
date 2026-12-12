@@ -6,6 +6,7 @@
 }: let
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkIf;
+  inherit (builtins) attrNames;
   inherit (lib.strings) escapeShellArgs;
 
   cfg = config.modules.services.realityProxy;
@@ -32,11 +33,18 @@
         mv -f "$dir/short_id.new" "$dir/short_id"
       fi
 
-      clients=(${escapeShellArgs cfg.users})
+      clients=(${escapeShellArgs (attrNames cfg.users)})
+      declare -A wanted=()
       for name in "''${clients[@]}"; do
+        wanted[$name]=1
         [ -s "$dir/users/$name" ] && continue
         sing-box generate uuid >"$dir/users/$name.new"
         mv -f "$dir/users/$name.new" "$dir/users/$name"
+      done
+
+      for file in "$dir"/users/*; do
+        [ -e "$file" ] || continue
+        [ -n "''${wanted["$(basename "$file")"]:-}" ] || rm -f "$file"
       done
     '';
   };

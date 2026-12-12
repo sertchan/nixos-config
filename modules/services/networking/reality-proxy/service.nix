@@ -3,21 +3,28 @@
   lib,
   ...
 }: let
-  inherit (lib.lists) unique;
+  inherit (builtins) attrNames attrValues match;
+  inherit (lib.lists) all any;
   inherit (lib.modules) mkForce mkIf mkRemovedOptionModule;
-  inherit (lib.options) mkEnableOption mkOption;
-  inherit (lib.types) listOf port str strMatching;
+  inherit (lib.options) literalExpression mkEnableOption mkOption;
+  inherit (lib.types) attrsOf enum port str submodule;
 
   cfg = config.modules.services.realityProxy;
   shared = import ./shared.nix {inherit config lib;};
 
   bindCapability = "CAP_NET_BIND_SERVICE";
+  fingerprints = ["chrome" "edge" "firefox" "ios" "safari"];
+  clientName = "[A-Za-z0-9]([A-Za-z0-9 ._-]*[A-Za-z0-9])?";
 in {
   imports = [
     (mkRemovedOptionModule ["modules" "services" "wireguardServer"] ''
       Removed, because WireGuard has no obfuscation and DPI recognises its
       handshake. Clients connect through modules.services.realityProxy, which
       also leaves through zapret
+    '')
+    (mkRemovedOptionModule ["modules" "services" "realityProxy" "camouflage"] ''
+      Moved to each client, because devices imitate different sites. Set
+      modules.services.realityProxy.users.<name>.camouflage instead
     '')
   ];
 
@@ -35,15 +42,16 @@ in {
       '';
     };
 
-    camouflage = mkOption {
+    probeCamouflage = mkOption {
       type = str;
-      default = "www.apple.com";
+      default = "www.google.com";
+      example = "www.apple.com";
       description = ''
-        Site whose TLS 1.3 handshake Reality borrows
+        Site that receives connections naming no client's camouflage
 
-        It must speak TLS 1.3 with X25519 and stay reachable without DPI bypass.
-        A probe that is not a known client is handed to this site and sees its real
-        certificate
+        A probe that sends an unknown server name, or none, is handed to this
+        site and sees its real certificate. It must be the camouflage of at
+        least one client
       '';
     };
 
@@ -60,14 +68,50 @@ in {
     };
 
     users = mkOption {
-      type = listOf (strMatching "[A-Za-z0-9_-]+");
-      default = [];
-      example = ["phone" "tablet"];
+      type = attrsOf (submodule {
+        options = {
+          camouflage = mkOption {
+            type = str;
+            default = "www.apple.com";
+            example = "www.google.com";
+            description = ''
+              Site whose TLS 1.3 handshake this client borrows
+
+              It must speak TLS 1.3 with X25519 and stay reachable without DPI
+              bypass. A probe that names this site is handed to it and sees its
+              real certificate
+            '';
+          };
+
+          fingerprint = mkOption {
+            type = enum fingerprints;
+            default = "safari";
+            example = "chrome";
+            description = ''
+              Browser whose ClientHello the client imitates through uTLS
+
+              Pick the browser the device ships with, so the handshake matches
+              what the rest of its traffic looks like
+            '';
+          };
+        };
+      });
+      default = {};
+      example = literalExpression ''
+        {
+          "Arda iPhone 13" = {};
+          "Arda Galaxy Tab S9 Ultra" = {
+            camouflage = "www.google.com";
+            fingerprint = "chrome";
+          };
+        }
+      '';
       description = ''
-        Names of the clients allowed in
+        Clients allowed in, keyed by the name shown in the client app
 
         Each name gets its own UUID, made on first start under the state directory
-        and kept out of the store. Run sudo reality-link with a name to get its link
+        and kept out of the store. A name removed here loses its UUID on the next
+        start. Run sudo reality-link with a name to hand its profile over
       '';
     };
   };
@@ -79,8 +123,16 @@ in {
         message = "Proxy clients would leave without DPI bypass. Enable modules.services.zapret or disable modules.services.realityProxy";
       }
       {
-        assertion = unique cfg.users == cfg.users;
-        message = "modules.services.realityProxy.users names a client twice. Give each client one entry";
+        assertion = all (name: match clientName name != null) (attrNames cfg.users);
+        message = "A name in modules.services.realityProxy.users has a character other than letters, digits, spaces, dots, dashes and underscores, or starts or ends with a space. Rename the client";
+      }
+      {
+        assertion = cfg.users != {};
+        message = "modules.services.realityProxy has no clients, so nothing could ever connect. Add one under modules.services.realityProxy.users or disable the proxy";
+      }
+      {
+        assertion = any (user: user.camouflage == cfg.probeCamouflage) (attrValues cfg.users);
+        message = "modules.services.realityProxy.probeCamouflage is ${cfg.probeCamouflage}, which no client imitates, so probes would have nowhere to go. Set it to the camouflage of a client";
       }
     ];
 

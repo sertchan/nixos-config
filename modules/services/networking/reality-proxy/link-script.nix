@@ -5,17 +5,18 @@
   ...
 }: let
   inherit (builtins) readFile;
+  inherit (lib.attrsets) mapAttrs;
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkIf;
 
   cfg = config.modules.services.realityProxy;
   shared = import ./shared.nix {inherit config lib;};
 
-  profileTemplate = (pkgs.formats.json {}).generate "reality-client.json" (shared.mkClientProfile {
-    uuid = "@UUID@";
-    publicKey = "@PUBLIC_KEY@";
-    shortId = "@SHORT_ID@";
-  });
+  profiles = (pkgs.formats.json {}).generate "reality-clients.json" (mapAttrs (_: user:
+    shared.mkClientProfile {
+      inherit (user) camouflage fingerprint;
+    })
+  cfg.users);
 
   respond = pkgs.writeShellApplication {
     name = "reality-profile-response";
@@ -29,7 +30,8 @@
     text =
       ''
         dir=${shared.secretDir}
-        template=${profileTemplate}
+        profiles=${profiles}
+        fill=${pkgs.writeText "reality-fill.jq" shared.fillProfile}
         respond=${getExe respond}
       ''
       + readFile ./reality-link.sh;

@@ -1,4 +1,4 @@
-usage="usage: sudo reality-link <name from modules.services.realityProxy.users>"
+usage="usage: sudo reality-link \"<name from modules.services.realityProxy.users>\""
 name=${1:?$usage}
 wait_seconds=300
 
@@ -6,14 +6,19 @@ if [ "$(id -u)" -ne 0 ]; then
   echo "reality-link reads the client secrets in $dir, run it with sudo" >&2
   exit 1
 fi
+if ! jq -e --arg name "$name" 'has($name)' "$profiles" >/dev/null; then
+  echo "$name is not in modules.services.realityProxy.users. Known clients:" >&2
+  jq -r 'keys[]' "$profiles" >&2
+  exit 1
+fi
 if [ ! -s "$dir/users/$name" ]; then
-  echo "$dir/users/$name is missing. Add $name to modules.services.realityProxy.users and activate" >&2
+  echo "$dir/users/$name is missing. Activate the configuration that added $name" >&2
   exit 1
 fi
 
 lan=$(ip route get 192.0.2.1 | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}')
 if [ -z "$lan" ]; then
-  echo "no IPv4 route, connect to the network the phone is on" >&2
+  echo "no IPv4 route, connect to the network the device is on" >&2
   exit 1
 fi
 
@@ -27,10 +32,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-sed -e "s|@UUID@|$(cat "$dir/users/$name")|" \
-  -e "s|@PUBLIC_KEY@|$(cat "$dir/public_key")|" \
-  -e "s|@SHORT_ID@|$(cat "$dir/short_id")|" \
-  "$template" >"$work/profile.json"
+jq --arg name "$name" --arg uuid "$(cat "$dir/users/$name")" \
+  --arg public_key "$(cat "$dir/public_key")" --arg short_id "$(cat "$dir/short_id")" \
+  -f "$fill" "$profiles" >"$work/profile.json"
 
 token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 port=$(shuf -i 40000-59999 -n 1)
@@ -43,10 +47,10 @@ PROFILE=$work/profile.json TOKEN=$token SERVED=$work/served \
 server=$!
 
 url="http://$lan:$port/$token"
-import="sing-box://import-remote-profile?url=$(printf '%s' "$url" | jq -sRr @uri)#$name"
+import="sing-box://import-remote-profile?url=$(printf '%s' "$url" | jq -sRr @uri)#$(printf '%s' "$name" | jq -sRr @uri)"
 printf '%s\n' "$import" | qrencode -t ansiutf8
-echo "Scan the code in sing-box MT and turn Auto Update off before Create"
-echo "The profile is served on $lan:$port for $wait_seconds seconds or until the phone fetches it"
+echo "Scan the code in the sing-box app and turn Auto Update off before Create"
+echo "The profile is served on $lan:$port for $wait_seconds seconds or until the device fetches it"
 
 for _ in $(seq "$wait_seconds"); do
   [ -e "$work/served" ] && break

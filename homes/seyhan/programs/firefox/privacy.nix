@@ -26,9 +26,8 @@ _: {
     BlockAboutSupport = false;
 
     DNSOverHTTPS = {
-      Enabled = true;
-      ProviderURL = "https://wurzn.hagezi.org/dns-query";
-      Fallback = false;
+      Enabled = false;
+      Locked = true;
     };
 
     EnableTrackingProtection = {

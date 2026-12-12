@@ -28,7 +28,7 @@
         endpoint = "192.168.1.187";
         peers.phone = {
           id = 2;
-          publicKey = "7SCbcgw8jPuwq9zqYeBanjH18SezmDXNZ/NvktHEAHw=";
+          publicKey = "rPe7jgRdURJ9kxlAWEwuUdOdFB5b7dV6i8e1mFrfih8=";
         };
       };
     };

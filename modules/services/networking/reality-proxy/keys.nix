@@ -9,7 +9,7 @@
   inherit (lib.strings) escapeShellArgs;
 
   cfg = config.modules.services.realityProxy;
-  shared = import ./shared.nix {inherit config;};
+  shared = import ./shared.nix {inherit config lib;};
 
   createSecrets = pkgs.writeShellApplication {
     name = "sing-box-reality-keys";

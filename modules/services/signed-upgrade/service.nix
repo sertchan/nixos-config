@@ -140,7 +140,10 @@ in {
         description = "Switch to the newest signed commit of the configuration repository";
         restartIfChanged = false;
         unitConfig.X-StopOnRemoval = false;
-        environment.HOME = "/root";
+        environment = {
+          HOME = "/root";
+          NIX_REMOTE = "daemon";
+        };
         serviceConfig = {
           Type = "oneshot";
           ExecStart = getExe upgrade;

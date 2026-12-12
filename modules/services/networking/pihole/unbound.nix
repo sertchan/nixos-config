@@ -16,6 +16,7 @@
   servedStaleSeconds = weekSeconds;
   concurrentTcpQueries = 128;
   idleTcpReuseMilliseconds = 3000;
+  authTcpQueryMilliseconds = 1200;
 
   unboundConfig = "/etc/unbound/unbound.conf";
   cacheDump = "${unbound.stateDir}/cache.dump";
@@ -65,6 +66,7 @@ in {
           tcp-upstream = true;
           outgoing-num-tcp = concurrentTcpQueries;
           tcp-reuse-timeout = idleTcpReuseMilliseconds;
+          tcp-auth-query-timeout = authTcpQueryMilliseconds;
         };
       };
     };

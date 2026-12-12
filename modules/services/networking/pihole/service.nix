@@ -3,7 +3,7 @@
   lib,
   ...
 }: let
-  inherit (lib.modules) mkForce mkIf;
+  inherit (lib.modules) mkForce mkIf mkRemovedOptionModule;
   inherit (lib.options) mkEnableOption mkOption;
   inherit (lib.types) listOf port str;
 
@@ -13,7 +13,7 @@
   queryRetentionDays = 30;
 in {
   options.modules.services.pihole = {
-    enable = mkEnableOption "Pi-hole filtering in front of a caching Unbound that forwards over DNS over TLS";
+    enable = mkEnableOption "Pi-hole filtering in front of an Unbound that recurses over TCP through zapret";
 
     port = mkOption {
       type = port;
@@ -38,22 +38,6 @@ in {
       description = "Loopback port Unbound answers Pi-hole on";
     };
 
-    upstreams = mkOption {
-      type = listOf str;
-      default = [
-        "1.1.1.1@853#cloudflare-dns.com"
-        "1.0.0.1@853#cloudflare-dns.com"
-        "2606:4700:4700::1111@853#cloudflare-dns.com"
-        "2606:4700:4700::1001@853#cloudflare-dns.com"
-      ];
-      description = ''
-        DNS over TLS servers Unbound forwards to, as address@port#name
-
-        Plain recursion is not an option here, since the ISP answers queries for
-        blocked names on port 53 with forged ICMP and reads every other one
-      '';
-    };
-
     lists = mkOption {
       type = listOf str;
       default = [
@@ -70,7 +54,21 @@ in {
     };
   };
 
+  imports = [
+    (mkRemovedOptionModule ["modules" "services" "pihole" "upstreams"] ''
+      Removed, because Unbound now recurses from the root servers over TCP instead of
+      forwarding to a DNS over TLS provider.
+    '')
+  ];
+
   config = mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = config.modules.services.zapret.enable;
+        message = "Unbound recurses over plain TCP 53, which only zapret desyncs. Enable modules.services.zapret or disable modules.services.pihole.";
+      }
+    ];
+
     services = {
       pihole-ftl = {
         enable = true;

@@ -26,6 +26,17 @@
 
   fakeTtlFallback = "3";
   fakeAutoTtl = "-1,3-20";
+  fakeTtlOptions = {
+    ipv4 = "ip_ttl=${fakeTtlFallback}:ip_autottl=${fakeAutoTtl}";
+    ipv6 = "ip6_ttl=${fakeTtlFallback}:ip6_autottl=${fakeAutoTtl}";
+  };
+
+  dnsPort = 53;
+  dnsTcpLengthPrefix = 2;
+  dnsHeader = 12;
+  dnsLabelLength = 1;
+  firstNameCharacter = 1;
+  dnsTcpSplitInsideName = dnsTcpLengthPrefix + dnsHeader + dnsLabelLength + firstNameCharacter;
 
   luaFile = file:
     if isPath file || hasPrefix "/" file
@@ -36,10 +47,24 @@
     map (profile: baseNameOf profile.hosts.autodetect.file)
     (filter (profile: profile.hosts.autodetect.enable) (attrValues zapret2.profiles));
 in {
-  fakeTtlOptions = {
-    ipv4 = "ip_ttl=${fakeTtlFallback}:ip_autottl=${fakeAutoTtl}";
-    ipv6 = "ip6_ttl=${fakeTtlFallback}:ip6_autottl=${fakeAutoTtl}";
-  };
+  inherit
+    fakeTtlOptions
+    dnsPort
+    ;
+
+  ipFamilies = ["ipv4" "ipv6"];
+
+  dnsOverTcpDesync = family: [
+    "--filter-l3=${family}"
+    "--filter-tcp=${toString dnsPort}"
+    "--payload=all"
+    "--lua-desync=fakedsplit:pos=${toString dnsTcpSplitInsideName}:tcp_md5:${fakeTtlOptions.${family}}:payload=all"
+  ];
+
+  packetFilter = direction:
+    if zapret2.firewall.maxPackets == null
+    then "ct direction ${direction}"
+    else "ct ${direction} packets $PKT";
 
   inherit
     stateDirectory

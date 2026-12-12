@@ -9,6 +9,8 @@
 
   loopbacks = ["127.0.0.1" "::1"];
   servedStaleSeconds = 86400;
+  concurrentTcpQueries = 128;
+  idleTcpReuseMilliseconds = 3000;
 in {
   config = mkIf cfg.enable {
     services.unbound = {
@@ -25,15 +27,11 @@ in {
           prefetch-key = true;
           serve-expired = true;
           serve-expired-ttl = servedStaleSeconds;
-          tls-system-cert = true;
+          aggressive-nsec = true;
+          tcp-upstream = true;
+          outgoing-num-tcp = concurrentTcpQueries;
+          tcp-reuse-timeout = idleTcpReuseMilliseconds;
         };
-        forward-zone = [
-          {
-            name = ".";
-            forward-tls-upstream = true;
-            forward-addr = cfg.upstreams;
-          }
-        ];
       };
     };
 

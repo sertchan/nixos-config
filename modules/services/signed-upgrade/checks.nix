@@ -20,6 +20,7 @@
       chmod 700 $T/owner $T/stranger
       printf '#!%s\necho "nixos-rebuild $*" >>%s/log\nif [ "$1" = switch ] && [ -e %s/fail ]; then exit 1; fi\nif [ "$1" = switch ] && [ -e %s/hang ]; then sleep 600; fi\n' ${bash} $T $T $T >$T/fake/nixos-rebuild
       printf '#!%s\necho "nix-env $*" >>%s/log\n' ${bash} $T >$T/fake/nix-env
+      printf '#!%s\necho "dig $*" >>%s/log\nif [ -e %s/nodns ]; then echo ";; status: SERVFAIL, id: 1"; else echo ";; status: NXDOMAIN, id: 1"; fi\n' ${bash} $T $T >$T/fake/dig
       printf '#!%s\necho "switch-to-configuration $*" >>%s/log\n' ${bash} $T >$T/current/bin/switch-to-configuration
       chmod +x $T/fake/* $T/current/bin/switch-to-configuration
 
@@ -39,10 +40,14 @@
         -e "s|${cfg.key}|$T/owner.asc|" \
         -e "s|expected=${cfg.fingerprint}|expected=$owner|" \
         -e "s|/run/current-system|$T/current|" \
-        -e "s|timeout --kill-after=[0-9]* [0-9]* nixos-rebuild|timeout --kill-after=1 2 nixos-rebuild|" $script >$T/upgrade
+        -e "s|timeout --kill-after=[0-9]* [0-9]* nixos-rebuild|timeout --kill-after=1 2 nixos-rebuild|" \
+        -e "s|^attempts=.*|attempts=2|" \
+        -e "s|^retry=.*|retry=0|" $script >$T/upgrade
       chmod +x $T/upgrade
       grep -q "expected=$owner" $T/upgrade
       grep -q "timeout --kill-after=1 2 nixos-rebuild switch" $T/upgrade
+      grep -q "^attempts=2$" $T/upgrade
+      grep -q "^retry=0$" $T/upgrade
 
       git init --quiet --bare $T/origin.git
       git init --quiet -b main $T/work
@@ -99,6 +104,17 @@
       grep -q "nix-env --profile /nix/var/nix/profiles/system --set $T/current" $T/log
       grep -q "switch-to-configuration switch" $T/log
       echo "PASS a hung switch returns to the previous system"
+      rm $T/hang $T/log
+      touch $T/nodns
+      expect refused "$(run)" "a switch that leaves the resolver dead exits nonzero"
+      expect "$second" "$(cat $T/state/deployed)" "a dead resolver keeps the deployed commit"
+      expect 2 "$(grep -c '^dig ' $T/log)" "a dead resolver is probed the configured number of times"
+      grep -q "nix-env --profile /nix/var/nix/profiles/system --set $T/current" $T/log
+      grep -q "switch-to-configuration switch" $T/log
+      echo "PASS a dead resolver returns to the previous system"
+      rm $T/nodns $T/log
+      expect ok "$(run)" "the same head switches once the resolver answers"
+      expect 1 "$(grep -c '^dig ' $T/log)" "a live resolver is probed once"
       touch $out
     '';
 in {

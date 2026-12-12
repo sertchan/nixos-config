@@ -13,13 +13,17 @@
   unit = "signed-upgrade";
   stateDir = "/var/lib/${unit}";
   switchKillGrace = 30;
+  resolverAttempts = 12;
+  resolverRetrySeconds = 5;
 
   upgrade = pkgs.writeShellApplication {
     name = unit;
     runtimeInputs = [
       pkgs.coreutils
+      pkgs.dnsutils
       pkgs.gitMinimal
       pkgs.gnupg
+      pkgs.gnused
       config.nix.package
       config.system.build.nixos-rebuild
     ];
@@ -28,6 +32,27 @@
       deployed=${stateDir}/deployed
       branch="${cfg.branch}"
       expected=${cfg.fingerprint}
+      attempts=${toString resolverAttempts}
+      retry=${toString resolverRetrySeconds}
+
+      resolves() {
+        probe="${unit}-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n').${cfg.resolverProbe}"
+        for _ in $(seq "$attempts"); do
+          status=$(dig +time=5 +tries=1 "$probe" A | sed -n 's/.*status: \([A-Z]*\).*/\1/p')
+          case "$status" in
+            NOERROR | NXDOMAIN) return 0 ;;
+          esac
+          sleep "$retry"
+        done
+        return 1
+      }
+
+      restore() {
+        echo "$1, returning to $before"
+        nix-env --profile /nix/var/nix/profiles/system --set "$before"
+        "$before/bin/switch-to-configuration" switch
+        exit 1
+      }
 
       if [ ! -d "$repository/.git" ]; then
         git -c core.hooksPath=/dev/null clone --quiet --no-checkout "${cfg.repository}" "$repository"
@@ -72,10 +97,10 @@
 
       before=$(readlink -f /run/current-system)
       if ! timeout --kill-after=${toString switchKillGrace} ${toString cfg.switchTimeout} nixos-rebuild switch --flake "$repository#${cfg.host}"; then
-        echo "switch to $rev failed, returning to $before"
-        nix-env --profile /nix/var/nix/profiles/system --set "$before"
-        "$before/bin/switch-to-configuration" switch
-        exit 1
+        restore "switch to $rev failed"
+      fi
+      if ! resolves; then
+        restore "$rev switched but the system resolver answers no lookups"
       fi
       echo "$rev" >"$deployed"
       echo "switched to $rev"
@@ -122,6 +147,19 @@ in {
 
         A unit caught in a restart loop holds its start job open, and without a limit the
         switch waits on it forever and the rollback never runs
+      '';
+    };
+
+    resolverProbe = mkOption {
+      type = types.str;
+      default = "example.com";
+      description = ''
+        Domain under which a random name is looked up after the switch, through the
+        system resolver
+
+        Any answer, a missing name included, proves resolution reaches the internet. No
+        answer means the new system could not even fetch its own fix, so the previous one
+        is restored
       '';
     };
 

@@ -26,6 +26,10 @@
       wireguardServer = {
         enable = true;
         endpoint = "192.168.1.187";
+        peers.phone = {
+          id = 2;
+          publicKey = "7SCbcgw8jPuwq9zqYeBanjH18SezmDXNZ/NvktHEAHw=";
+        };
       };
     };
 

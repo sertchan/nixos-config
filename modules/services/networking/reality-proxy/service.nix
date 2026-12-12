@@ -178,13 +178,24 @@ in {
     networking = {
       firewall.allowedTCPPorts = [cfg.port];
 
-      nftables.tables.reality-proxy-loopback = {
-        family = "inet";
-        content = ''
-          chain input {
-            type filter hook input priority filter - 1; policy accept;
-            iifname "lo" tcp dport ${toString cfg.port} reject with tcp reset
-          }
+      nftables = {
+        tables.reality-proxy = {
+          family = "inet";
+          content = ''
+            chain input {
+              type filter hook input priority filter - 1; policy accept;
+              iifname "lo" tcp dport ${toString cfg.port} reject with tcp reset
+            }
+            chain output {
+              type filter hook output priority filter; policy accept;
+              meta skuid "${shared.user}" fib daddr type local ip daddr != 127.0.0.0/8 reject
+              meta skuid "${shared.user}" fib daddr type local ip6 daddr != ::1 reject
+            }
+          '';
+        };
+
+        preCheckRuleset = ''
+          sed 's/skuid "${shared.user}"/skuid root/g' -i ruleset.conf
         '';
       };
     };

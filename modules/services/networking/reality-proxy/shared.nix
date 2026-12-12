@@ -15,6 +15,7 @@
   loopback = "127.0.0.1";
   firstInnerPort = 44300;
   sniffedProtocols = ["tls"];
+  replayWindow = "1m";
 
   encryptedResolver = splitString "#" (head config.networking.nameservers);
   dotPort = 853;
@@ -117,6 +118,7 @@
             };
             private_key._secret = "${secrets}/private_key";
             short_id = [{_secret = "${secrets}/short_id";}];
+            max_time_difference = replayWindow;
           };
         };
       })

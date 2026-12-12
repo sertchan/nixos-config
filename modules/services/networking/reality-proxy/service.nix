@@ -8,7 +8,7 @@
   inherit (lib.lists) all any imap0;
   inherit (lib.modules) mkForce mkIf mkRemovedOptionModule;
   inherit (lib.options) literalExpression mkEnableOption mkOption;
-  inherit (lib.types) attrsOf enum port str submodule;
+  inherit (lib.types) attrsOf enum nullOr port str submodule;
 
   cfg = config.modules.services.realityProxy;
   shared = import ./shared.nix {inherit config lib;};
@@ -91,6 +91,29 @@ in {
         type = port;
         default = 53;
         description = "Port of modules.services.realityProxy.clientResolver.address";
+      };
+    };
+
+    dashboard = {
+      address = mkOption {
+        type = str;
+        default = "10.53.0.80";
+        description = ''
+          Address inside the tunnel that clients open over plain HTTP to reach the
+          loopback service named by modules.services.realityProxy.dashboard.port
+
+          The request never leaves the tunnel, so the Reality session encrypts it
+        '';
+      };
+
+      port = mkOption {
+        type = nullOr port;
+        default = null;
+        example = 8053;
+        description = ''
+          Loopback port served to clients at modules.services.realityProxy.dashboard.address
+          on port 80, or null to keep every service of this machine closed to them
+        '';
       };
     };
 

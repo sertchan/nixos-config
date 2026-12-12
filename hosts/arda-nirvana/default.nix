@@ -31,6 +31,7 @@
           address = "127.0.0.1";
           inherit (config.modules.services.pihole) port;
         };
+        dashboard.port = config.modules.services.pihole.webPort;
         users = {
           "Arda iPhone 13" = {};
           "Arda iPad Pro 11-inch M5" = {};

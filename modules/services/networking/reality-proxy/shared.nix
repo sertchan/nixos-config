@@ -19,6 +19,7 @@
   servicePort = 10443;
 
   dnsPort = 53;
+  httpPort = 80;
   tunnelResolver = "10.53.0.53";
   dohPort = 443;
   dohPath = "/dns-query";
@@ -166,6 +167,18 @@
             port = [dnsPort];
             action = "hijack-dns";
           }
+        ]
+        ++ optionals (cfg.dashboard.port != null) [
+          {
+            ip_cidr = ["${cfg.dashboard.address}/32"];
+            port = [httpPort];
+            action = "route";
+            outbound = "direct";
+            override_address = loopback;
+            override_port = cfg.dashboard.port;
+          }
+        ]
+        ++ [
           {action = "resolve";}
           {
             ip_is_private = true;

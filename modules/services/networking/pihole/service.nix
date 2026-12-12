@@ -29,7 +29,18 @@ in {
     webPort = mkOption {
       type = port;
       default = 8053;
-      description = "Loopback port of the Pi-hole dashboard, reachable only from this machine";
+      description = "Loopback port of the Pi-hole dashboard, reachable from this machine and through modules.services.realityProxy.dashboard";
+    };
+
+    environmentFile = mkOption {
+      type = str;
+      default = "/var/lib/secrets/pihole-web.env";
+      description = ''
+        Root-only file outside the store holding FTLCONF_webserver_api_password=<password>
+
+        FTL hashes the password itself, so the dashboard and API ask for it while the
+        plaintext never enters a Nix expression. Without the file the dashboard stays open
+      '';
     };
 
     upstreamPort = mkOption {
@@ -108,6 +119,7 @@ in {
     };
 
     systemd.services.pihole-ftl.serviceConfig = {
+      EnvironmentFile = "-${cfg.environmentFile}";
       AmbientCapabilities = mkForce [""];
       CapabilityBoundingSet = mkForce [""];
       KeyringMode = "private";

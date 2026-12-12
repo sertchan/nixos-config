@@ -8,7 +8,9 @@
   cfg = config.modules.services.pihole;
 
   loopbacks = ["127.0.0.1" "::1"];
-  servedStaleSeconds = 86400;
+  hourSeconds = 3600;
+  weekSeconds = 604800;
+  servedStaleSeconds = weekSeconds;
   concurrentTcpQueries = 128;
   idleTcpReuseMilliseconds = 3000;
 in {
@@ -27,6 +29,11 @@ in {
           prefetch-key = true;
           serve-expired = true;
           serve-expired-ttl = servedStaleSeconds;
+          serve-expired-reply-ttl = hourSeconds;
+          cache-min-ttl = hourSeconds;
+          cache-max-ttl = weekSeconds;
+          msg-cache-size = "64m";
+          rrset-cache-size = "128m";
           aggressive-nsec = true;
           tcp-upstream = true;
           outgoing-num-tcp = concurrentTcpQueries;

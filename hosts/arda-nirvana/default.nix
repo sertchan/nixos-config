@@ -26,7 +26,7 @@
       realityProxy = {
         enable = true;
         endpoint = "192.168.1.187";
-        users = ["phone"];
+        users = ["phone" "tablet"];
       };
     };
 

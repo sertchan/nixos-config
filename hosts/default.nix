@@ -16,7 +16,6 @@
   dnsContentBlocking = modulePath + /services/networking/dns-content-blocking.nix;
   wireshark = modulePath + /services/networking/wireshark.nix;
   zapret = modulePath + /services/networking/zapret;
-  wireguardServer = modulePath + /services/networking/wireguard-server;
   realityProxy = modulePath + /services/networking/reality-proxy;
 
   homeManager = inputs.home-manager.nixosModules.home-manager;
@@ -44,7 +43,6 @@ in {
       dnsContentBlocking
       wireshark
       zapret
-      wireguardServer
       realityProxy
 
       ./arda-nirvana

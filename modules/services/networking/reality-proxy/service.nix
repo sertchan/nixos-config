@@ -4,7 +4,7 @@
   ...
 }: let
   inherit (lib.lists) unique;
-  inherit (lib.modules) mkForce mkIf;
+  inherit (lib.modules) mkForce mkIf mkRemovedOptionModule;
   inherit (lib.options) mkEnableOption mkOption;
   inherit (lib.types) listOf port str strMatching;
 
@@ -13,6 +13,14 @@
 
   bindCapability = "CAP_NET_BIND_SERVICE";
 in {
+  imports = [
+    (mkRemovedOptionModule ["modules" "services" "wireguardServer"] ''
+      Removed, because WireGuard has no obfuscation and DPI recognises its
+      handshake. Clients connect through modules.services.realityProxy, which
+      also leaves through zapret
+    '')
+  ];
+
   options.modules.services.realityProxy = {
     enable = mkEnableOption "a VLESS Reality proxy whose clients leave through zapret";
 

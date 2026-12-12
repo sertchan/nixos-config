@@ -31,6 +31,11 @@
           publicKey = "rPe7jgRdURJ9kxlAWEwuUdOdFB5b7dV6i8e1mFrfih8=";
         };
       };
+      realityProxy = {
+        enable = true;
+        endpoint = "192.168.1.187";
+        users = ["phone"];
+      };
     };
 
     system = {

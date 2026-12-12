@@ -25,7 +25,7 @@
       zapret.enable = true;
       realityProxy = {
         enable = true;
-        endpoint = "192.168.1.187";
+        endpoint = "seyhan.mooo.com";
         users = ["phone" "tablet"];
       };
     };

@@ -49,12 +49,13 @@ in {
 
     endpoint = mkOption {
       type = str;
-      example = "192.168.1.187";
+      example = "seyhan.mooo.com";
       description = ''
         Host name or address that clients dial
 
-        It goes into the link that reality-link prints. It has no default, so a
-        host that leaves it out fails to evaluate
+        It goes into the profile that reality-link serves. A name is resolved on
+        the client through its system resolver before the tunnel is up. It has
+        no default, so a host that leaves it out fails to evaluate
       '';
     };
 

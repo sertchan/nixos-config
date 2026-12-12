@@ -99,6 +99,10 @@
           };
           detour = "proxy";
         }
+        {
+          type = "local";
+          tag = "bootstrap";
+        }
       ];
       final = "remote";
     };
@@ -120,6 +124,7 @@
         server = cfg.endpoint;
         server_port = cfg.port;
         inherit uuid flow;
+        domain_resolver = "bootstrap";
         tls = {
           enabled = true;
           server_name = cfg.camouflage;

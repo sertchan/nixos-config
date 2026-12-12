@@ -210,4 +210,90 @@ for _ in pairs(short_label) do
 end
 assert(short_label_count > 2)
 
+local function dns_query(name)
+	local labels = {}
+	for label in string.gmatch(name, "[^.]+") do
+		labels[#labels + 1] = string.char(#label) .. label
+	end
+	local message = "\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" .. table.concat(labels) .. "\x00\x00\x01\x00\x01"
+	return string.char(math.floor(#message / 256), #message % 256) .. message
+end
+
+local function dns_split(desync)
+	sent = {}
+	local original_args = desync.arg
+	connection_dns_fakedsplit(nil, desync)
+	assert(desync.arg == original_args)
+	local base = desync.dis.tcp.th_seq
+	local data = desync.reasm_data
+	local real = {}
+	local fake = {}
+	local fakes = 0
+	for _, packet in ipairs(sent) do
+		local dis = packet.dis
+		local offset = dis.tcp.th_seq - base
+		if find_tcp_option(dis.tcp.options, TCP_KIND_MD5) then
+			fakes = fakes + 1
+			assert((dis.ip and dis.ip.ip_ttl or dis.ip6.ip6_hlim) == (dis.ip6 and 6 or 7))
+			for index = 1, #dis.payload do
+				fake[offset + index] = string.sub(dis.payload, index, index)
+			end
+		else
+			assert((dis.ip and dis.ip.ip_ttl or dis.ip6.ip6_hlim) == 64)
+			real[#real + 1] = dis.payload
+		end
+	end
+	assert(fakes == 4)
+	assert(table.concat(real) == data)
+	assert(#fake == #data)
+	return table.concat(fake)
+end
+
+local dns_args = {
+	pos = "16",
+	payload = "all",
+	tcp_md5 = "",
+	ip_ttl = "3",
+	ip6_ttl = "3",
+	ip_autottl = "-1,3-20",
+	ip6_autottl = "-1,3-20",
+}
+
+for _, ipv6 in ipairs({ false, true }) do
+	local query = dns_query("www.discord.com")
+	local desync = flow("unknown", query, ipv6)
+	desync.arg = dns_args
+	local fake = dns_split(desync)
+	assert(fake ~= query)
+	assert(string.sub(fake, 1, 15) == string.sub(query, 1, 15))
+	assert(string.sub(fake, -9) == string.sub(query, -9))
+	assert(string.byte(fake, 19) == 7 and string.byte(fake, 27) == 3)
+	assert(string.find(string.sub(fake, 16, 18), "^[a-z0-9]+$"))
+	assert(string.find(string.sub(fake, 20, 26), "^[a-z0-9]+$"))
+	assert(string.sub(fake, 20, 26) ~= "discord")
+	assert(dns_split(desync) == fake)
+	local fresh = {}
+	for _ = 1, 20 do
+		local another = flow("unknown", query, ipv6)
+		another.arg = dns_args
+		fresh[dns_split(another)] = true
+	end
+	local fresh_count = 0
+	for _ in pairs(fresh) do
+		fresh_count = fresh_count + 1
+	end
+	assert(fresh_count > 15)
+	local next_query = dns_query("www.example.com")
+	desync.reasm_data = next_query
+	desync.dis.payload = next_query
+	assert(string.sub(dns_split(desync), -9) == string.sub(next_query, -9))
+
+	local garbage = flow("unknown", string.rep("z", 40), ipv6)
+	garbage.arg = dns_args
+	assert(dns_split(garbage) == string.rep("\x00", 40))
+	local cut = flow("unknown", string.sub(query, 1, 20), ipv6)
+	cut.arg = dns_args
+	assert(dns_split(cut) == string.rep("\x00", 20))
+end
+
 print("zapret strategy tests passed")

@@ -58,7 +58,7 @@ in {
     "--filter-l3=${family}"
     "--filter-tcp=${toString dnsPort}"
     "--payload=all"
-    "--lua-desync=fakedsplit:pos=${toString dnsTcpSplitInsideName}:tcp_md5:${fakeTtlOptions.${family}}:payload=all"
+    "--lua-desync=connection_dns_fakedsplit:pos=${toString dnsTcpSplitInsideName}:tcp_md5:${fakeTtlOptions.${family}}:payload=all"
   ];
 
   packetFilter = direction:

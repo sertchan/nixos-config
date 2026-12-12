@@ -100,3 +100,87 @@ function connection_multisplit(ctx, desync)
 	desync.arg = original_args
 	return verdict
 end
+
+local dns_tcp_length_prefix = 2
+local dns_header = 12
+local dns_name_characters = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+local function dns_labels(data)
+	local first = dns_tcp_length_prefix + dns_header + 1
+	if #data < first then
+		return nil
+	end
+	local declared = string.byte(data, 1) * 256 + string.byte(data, 2)
+	if declared + dns_tcp_length_prefix > #data then
+		return nil
+	end
+	local labels = {}
+	local position = first
+	while true do
+		local length = string.byte(data, position)
+		if not length or length >= 64 then
+			return nil
+		end
+		if length == 0 then
+			return labels
+		end
+		if position + length > #data then
+			return nil
+		end
+		labels[#labels + 1] = { first = position + 1, last = position + length }
+		position = position + length + 1
+	end
+end
+
+local function random_label(length)
+	local characters = {}
+	for index = 1, length do
+		local choice = math.random(#dns_name_characters)
+		characters[index] = string.sub(dns_name_characters, choice, choice)
+	end
+	return table.concat(characters)
+end
+
+local function dns_fake_query(data)
+	local labels = dns_labels(data)
+	if not labels or #labels < 2 then
+		return nil
+	end
+	local fake = data
+	repeat
+		local pieces = {}
+		local cursor = 1
+		for index = 1, #labels - 1 do
+			local label = labels[index]
+			pieces[#pieces + 1] = string.sub(data, cursor, label.first - 1)
+			pieces[#pieces + 1] = random_label(label.last - label.first + 1)
+			cursor = label.last + 1
+		end
+		pieces[#pieces + 1] = string.sub(data, cursor)
+		fake = table.concat(pieces)
+	until fake ~= data
+	return fake
+end
+
+function connection_dns_fakedsplit(ctx, desync)
+	if not desync.outgoing or not desync.dis.tcp then
+		return
+	end
+	local data = desync.reasm_data or desync.dis.payload
+	local state = connection_state(desync)
+	local original_args = desync.arg
+	desync.arg = deepcopy(original_args)
+	if state then
+		if state.dns_real ~= data then
+			state.dns_real = data
+			state.dns_fake = dns_fake_query(data)
+		end
+		if state.dns_fake then
+			desync.dns_fake_payload = state.dns_fake
+			desync.arg.pattern = "dns_fake_payload"
+		end
+	end
+	local verdict = fakedsplit(ctx, desync)
+	desync.arg = original_args
+	return verdict
+end

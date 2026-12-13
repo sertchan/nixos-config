@@ -23,7 +23,23 @@
         operator = "seyhan";
       };
       zapret.enable = true;
-      pihole.enable = true;
+      pihole = {
+        enable = true;
+        localLists = {
+          directory = "/home/seyhan/sertchan/stella/lists";
+          files = map (list: "${list}/domains.txt") [
+            "standard/ads"
+            "standard/tracking"
+            "standard/telemetry"
+            "standard/unsorted"
+            "aggressive/ads"
+            "aggressive/tracking"
+            "aggressive/telemetry"
+            "aggressive/first-party-telemetry"
+            "aggressive/unsorted"
+          ];
+        };
+      };
       realityProxy = {
         enable = true;
         endpoint = "seyhan.mooo.com";

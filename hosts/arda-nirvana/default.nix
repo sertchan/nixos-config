@@ -47,6 +47,10 @@
           address = "127.0.0.1";
           inherit (config.modules.services.pihole) port;
         };
+        handshakeResolver = {
+          address = "127.0.0.1";
+          port = config.modules.services.pihole.upstreamPort;
+        };
         dashboard.port = config.modules.services.pihole.webPort;
         users = {
           "Arda iPhone 13" = {};

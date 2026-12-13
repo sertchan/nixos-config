@@ -13,7 +13,8 @@
 
   loopbacks = ["127.0.0.1" "::1"];
   hourSeconds = 3600;
-  weekSeconds = 604800;
+  shortestHoldSeconds = 6 * hourSeconds;
+  longestHoldSeconds = 30 * 24 * hourSeconds;
   concurrentTcpQueries = 128;
   idleTcpReuseMilliseconds = 3000;
   authTcpQueryMilliseconds = 1200;
@@ -33,8 +34,8 @@
       hide-identity: yes
       hide-version: yes
       harden-dnssec-stripped: yes
-      cache-min-ttl: ${toString hourSeconds}
-      cache-max-ttl: ${toString weekSeconds}
+      cache-min-ttl: ${toString shortestHoldSeconds}
+      cache-max-ttl: ${toString longestHoldSeconds}
       msg-cache-size: 64m
       rrset-cache-size: 128m
       aggressive-nsec: yes

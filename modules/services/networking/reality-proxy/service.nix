@@ -151,23 +151,6 @@ in {
       };
     };
 
-    bootstrapResolver = {
-      address = mkOption {
-        type = str;
-        default = "1.1.1.1";
-        description = ''
-          DNS over HTTPS server a client asks for the endpoint before the tunnel is
-          up, so the network it sits on never sees the name
-        '';
-      };
-
-      serverName = mkOption {
-        type = str;
-        default = "cloudflare-dns.com";
-        description = "TLS name of modules.services.realityProxy.bootstrapResolver.address";
-      };
-    };
-
     users = mkOption {
       type = attrsOf (submodule {
         options = {

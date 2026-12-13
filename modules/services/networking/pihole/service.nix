@@ -138,7 +138,7 @@ in {
             upstreams = map (port: "${loopback}#${toString port}") [cfg.upstreamPort cfg.blockedNamePort];
             domainNeeded = true;
             bogusPriv = true;
-            blocking.mode = "NXDOMAIN";
+            blocking.mode = "NX";
             specialDomains = {
               mozillaCanary = true;
               iCloudPrivateRelay = false;

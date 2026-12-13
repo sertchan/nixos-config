@@ -56,8 +56,10 @@ in {
           serve-expired-reply-ttl = hourSeconds;
           cache-min-ttl = hourSeconds;
           cache-max-ttl = weekSeconds;
-          msg-cache-size = "64m";
-          rrset-cache-size = "128m";
+          msg-cache-size = "256m";
+          rrset-cache-size = "512m";
+          key-cache-size = "64m";
+          neg-cache-size = "32m";
           aggressive-nsec = true;
           deny-any = true;
         };

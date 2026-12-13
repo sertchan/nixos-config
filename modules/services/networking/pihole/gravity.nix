@@ -20,6 +20,28 @@
   hasLocalLists = local.directory != null;
   localBind.BindReadOnlyPaths = mkIf hasLocalLists ["${local.directory}:${localMount}"];
   declaredLists = pkgs.writeText "pihole-lists" (concatLines (map (list: list.url) ftl.lists));
+  blockedNameServers = "${ftl.stateDirectory}/blocked-names.conf";
+  blockedNameResolver = "127.0.0.1#${toString cfg.blockedNamePort}";
+
+  routeBlockedNames = pkgs.writeShellApplication {
+    name = "pihole-blocked-names";
+    runtimeInputs = with pkgs; [coreutils diffutils gnugrep gnused procps systemd];
+    text = ''
+      next=$(mktemp)
+      ${getExe ftl.package} sqlite3 -readonly ${ftl.stateDirectory}/pihole-FTL.db \
+        "SELECT DISTINCT domain FROM queries WHERE forward = '${blockedNameResolver}' AND timestamp > strftime('%s', 'now', '-${toString ftl.settings.database.maxDBdays} days') ORDER BY domain;" |
+        grep -E '^[A-Za-z0-9._-]+$' |
+        sed 's|.*|server=/&/${blockedNameResolver}|' >"$next" || true
+      if cmp -s "$next" ${blockedNameServers}; then
+        rm -f "$next"
+        exit 0
+      fi
+      cat "$next" >${blockedNameServers}
+      rm -f "$next"
+      echo "$(wc -l <${blockedNameServers}) names now go straight to ${blockedNameResolver}"
+      kill -s HUP "$(systemctl show --property MainPID --value ${ftlUnit})"
+    '';
+  };
 
   refreshLists = pkgs.writeShellApplication {
     name = "pihole-gravity-refresh";
@@ -72,11 +94,28 @@
     };
 in {
   config = mkIf cfg.enable {
-    services.pihole-ftl.lists = map (file: {url = "file://${localMount}/${file}";}) (optionals hasLocalLists local.files);
+    services.pihole-ftl = {
+      lists = map (file: {url = "file://${localMount}/${file}";}) (optionals hasLocalLists local.files);
+      settings.misc.dnsmasq_lines = ["servers-file=${blockedNameServers}"];
+    };
 
     systemd = {
+      tmpfiles.rules = ["f ${blockedNameServers} 0600 ${ftl.user} ${ftl.group} -"];
+
       services = {
         pihole-ftl.serviceConfig = localBind;
+
+        pihole-blocked-names = {
+          description = "Send names the ISP blocks over UDP straight to the TCP Unbound";
+          after = [ftlUnit];
+          requires = [ftlUnit];
+          serviceConfig =
+            sandbox
+            // {
+              Type = "oneshot";
+              ExecStart = getExe routeBlockedNames;
+            };
+        };
 
         pihole-ftl-setup.serviceConfig = localBind;
 
@@ -116,13 +155,24 @@ in {
         pathConfig.PathChanged = map (file: "${local.directory}/${file}") local.files;
       };
 
-      timers.pihole-gravity = {
-        description = "Refresh the Pi-hole blocklists";
-        wantedBy = ["timers.target"];
-        timerConfig = {
-          OnCalendar = "daily";
-          Persistent = true;
-          RandomizedDelaySec = "1h";
+      timers = {
+        pihole-blocked-names = {
+          description = "Send names the ISP blocks over UDP straight to the TCP Unbound";
+          wantedBy = ["timers.target"];
+          timerConfig = {
+            OnBootSec = "5min";
+            OnUnitActiveSec = "5min";
+          };
+        };
+
+        pihole-gravity = {
+          description = "Refresh the Pi-hole blocklists";
+          wantedBy = ["timers.target"];
+          timerConfig = {
+            OnCalendar = "daily";
+            Persistent = true;
+            RandomizedDelaySec = "1h";
+          };
         };
       };
     };

@@ -30,7 +30,9 @@
       next=$(mktemp)
       ${getExe ftl.package} sqlite3 -readonly ${ftl.stateDirectory}/pihole-FTL.db \
         "SELECT DISTINCT domain FROM queries WHERE forward = '${blockedNameResolver}' AND timestamp > strftime('%s', 'now', '-${toString ftl.settings.database.maxDBdays} days') ORDER BY domain;" |
-        grep -E '^[A-Za-z0-9._-]+$' |
+        grep -E '^[A-Za-z0-9._-]+\.[A-Za-z0-9-]+$' |
+        sed -E 's/^(.*\.)?([^.]+\.(com|net|org|gov|edu|gen|bel|biz|info|tv|web|av|dr|pol|bbs|tel|name|k12|co|ac|or|ne|go)\.[a-z]{2})$/\2/; t; s/^.*\.([^.]+\.[^.]+)$/\1/' |
+        sort -u |
         sed 's|.*|server=/&/${blockedNameResolver}|' >"$next" || true
       if cmp -s "$next" ${blockedNameServers}; then
         rm -f "$next"

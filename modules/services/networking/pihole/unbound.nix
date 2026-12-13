@@ -14,9 +14,6 @@
   hourSeconds = 3600;
   weekSeconds = 604800;
   servedStaleSeconds = weekSeconds;
-  concurrentTcpQueries = 128;
-  idleTcpReuseMilliseconds = 3000;
-  authTcpQueryMilliseconds = 1200;
 
   unboundConfig = "/etc/unbound/unbound.conf";
   cacheDump = "${unbound.stateDir}/cache.dump";
@@ -63,10 +60,6 @@ in {
           rrset-cache-size = "128m";
           aggressive-nsec = true;
           deny-any = true;
-          tcp-upstream = true;
-          outgoing-num-tcp = concurrentTcpQueries;
-          tcp-reuse-timeout = idleTcpReuseMilliseconds;
-          tcp-auth-query-timeout = authTcpQueryMilliseconds;
         };
       };
     };

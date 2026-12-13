@@ -13,7 +13,7 @@
   queryRetentionDays = 30;
 in {
   options.modules.services.pihole = {
-    enable = mkEnableOption "Pi-hole filtering in front of an Unbound that recurses over TCP through zapret";
+    enable = mkEnableOption "Pi-hole filtering in front of an Unbound that recurses over UDP, with a TCP Unbound through zapret for blocked names";
 
     port = mkOption {
       type = port;
@@ -49,6 +49,17 @@ in {
       description = "Loopback port Unbound answers Pi-hole on";
     };
 
+    blockedNamePort = mkOption {
+      type = port;
+      default = 5336;
+      description = ''
+        Loopback port of the second Unbound, which recurses only over TCP through zapret
+
+        Pi-hole asks the UDP Unbound first and turns to this one only when that answer
+        fails, since the ISP answers UDP queries for blocked names with forged ICMP
+      '';
+    };
+
     lists = mkOption {
       type = listOf str;
       default = [
@@ -75,7 +86,7 @@ in {
     assertions = [
       {
         assertion = config.modules.services.zapret.enable;
-        message = "Unbound recurses over plain TCP 53, which only zapret desyncs. Enable modules.services.zapret or disable modules.services.pihole.";
+        message = "Unbound falls back to plain TCP 53 for blocked names, which only zapret desyncs. Enable modules.services.zapret or disable modules.services.pihole.";
       }
     ];
 
@@ -93,7 +104,7 @@ in {
             inherit (cfg) port;
             interface = "lo";
             listeningMode = "BIND";
-            upstreams = ["${loopback}#${toString cfg.upstreamPort}"];
+            upstreams = map (port: "${loopback}#${toString port}") [cfg.upstreamPort cfg.blockedNamePort];
             domainNeeded = true;
             bogusPriv = true;
             blocking.mode = "NULL";
@@ -108,6 +119,7 @@ in {
             sync.active = false;
           };
           webserver.api.cli_pw = true;
+          misc.dnsmasq_lines = ["strict-order"];
         };
       };
 

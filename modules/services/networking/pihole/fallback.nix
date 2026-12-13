@@ -38,6 +38,8 @@
       cache-max-ttl: ${toString longestHoldSeconds}
       msg-cache-size: 64m
       rrset-cache-size: 128m
+      prefetch: yes
+      prefetch-key: yes
       aggressive-nsec: yes
       deny-any: yes
       tcp-upstream: yes

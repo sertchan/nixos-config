@@ -11,11 +11,9 @@
   unbound = config.services.unbound;
 
   loopbacks = ["127.0.0.1" "::1"];
-  hourSeconds = 3600;
-  weekSeconds = 604800;
-  servedStaleSeconds = weekSeconds;
-  shortestHoldSeconds = 6 * hourSeconds;
-  longestHoldSeconds = 30 * 24 * hourSeconds;
+  servedStaleSeconds = 86400;
+  cloudflareName = "cloudflare-dns.com";
+  cloudflareAddresses = ["1.1.1.1" "1.0.0.1" "2606:4700:4700::1111" "2606:4700:4700::1001"];
 
   unboundConfig = "/etc/unbound/unbound.conf";
   cacheDump = "${unbound.stateDir}/cache.dump";
@@ -55,16 +53,17 @@ in {
           prefetch-key = true;
           serve-expired = true;
           serve-expired-ttl = servedStaleSeconds;
-          serve-expired-reply-ttl = hourSeconds;
-          cache-min-ttl = shortestHoldSeconds;
-          cache-max-ttl = longestHoldSeconds;
-          msg-cache-size = "256m";
-          rrset-cache-size = "512m";
-          key-cache-size = "64m";
-          neg-cache-size = "32m";
+          tls-cert-bundle = config.security.pki.caBundle;
           aggressive-nsec = true;
           deny-any = true;
         };
+        forward-zone = [
+          {
+            name = ".";
+            forward-tls-upstream = true;
+            forward-addr = map (address: "${address}@853#${cloudflareName}") cloudflareAddresses;
+          }
+        ];
       };
     };
 

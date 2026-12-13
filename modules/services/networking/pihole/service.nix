@@ -11,11 +11,9 @@
 
   loopback = "127.0.0.1";
   queryRetentionDays = 30;
-  cachedAnswers = 50000;
-  staleAnswerSeconds = 86400;
 in {
   options.modules.services.pihole = {
-    enable = mkEnableOption "Pi-hole filtering in front of an Unbound that recurses over UDP, with a TCP Unbound through zapret for blocked names";
+    enable = mkEnableOption "Pi-hole filtering in front of an Unbound that forwards to Cloudflare over DNS over TLS";
 
     port = mkOption {
       type = port;
@@ -49,17 +47,6 @@ in {
       type = port;
       default = 5335;
       description = "Loopback port Unbound answers Pi-hole on";
-    };
-
-    blockedNamePort = mkOption {
-      type = port;
-      default = 5336;
-      description = ''
-        Loopback port of the second Unbound, which recurses only over TCP through zapret
-
-        Pi-hole asks the UDP Unbound first and turns to this one only when that answer
-        fails, since the ISP answers UDP queries for blocked names with forged ICMP
-      '';
     };
 
     lists = mkOption {
@@ -100,7 +87,7 @@ in {
       files = mkOption {
         type = listOf str;
         default = [];
-        example = ["standard/ads/domains.txt"];
+        example = ["ads/domains.txt"];
         description = "Blocklists inside modules.services.pihole.localLists.directory, as paths relative to it";
       };
     };
@@ -108,19 +95,15 @@ in {
 
   imports = [
     (mkRemovedOptionModule ["modules" "services" "pihole" "upstreams"] ''
-      Removed, because Unbound now recurses from the root servers over TCP instead of
-      forwarding to a DNS over TLS provider.
+      Removed, because Unbound itself forwards to Cloudflare over DNS over TLS.
+    '')
+    (mkRemovedOptionModule ["modules" "services" "pihole" "blockedNamePort"] ''
+      Removed with the second Unbound, because DNS over TLS to Cloudflare reaches
+      names the ISP blocks without a TCP 53 fallback.
     '')
   ];
 
   config = mkIf cfg.enable {
-    assertions = [
-      {
-        assertion = config.modules.services.zapret.enable;
-        message = "Unbound falls back to plain TCP 53 for blocked names, which only zapret desyncs. Enable modules.services.zapret or disable modules.services.pihole.";
-      }
-    ];
-
     services = {
       pihole-ftl = {
         enable = true;
@@ -135,17 +118,13 @@ in {
             inherit (cfg) port;
             interface = "lo";
             listeningMode = "BIND";
-            upstreams = map (port: "${loopback}#${toString port}") [cfg.upstreamPort cfg.blockedNamePort];
+            upstreams = ["${loopback}#${toString cfg.upstreamPort}"];
             domainNeeded = true;
             bogusPriv = true;
             blocking.mode = "NX";
             specialDomains = {
               mozillaCanary = true;
               iCloudPrivateRelay = false;
-            };
-            cache = {
-              size = cachedAnswers;
-              optimizer = staleAnswerSeconds;
             };
           };
           database = {

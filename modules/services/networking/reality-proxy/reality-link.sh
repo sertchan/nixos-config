@@ -1,18 +1,5 @@
-usage="usage: sudo reality-link \"<name from modules.services.realityProxy.users>\" [--network-dns]"
+usage="usage: sudo reality-link \"<name from modules.services.realityProxy.users>\""
 name=${1:?$usage}
-profile_name=$name
-bootstrap_jq=.
-case "${2:-}" in
-  "") ;;
-  --network-dns)
-    profile_name="$name (network DNS)"
-    bootstrap_jq='.dns.servers |= map(if .tag == "bootstrap" then {type: "local", tag: "bootstrap"} else . end)'
-    ;;
-  *)
-    echo "$usage" >&2
-    exit 1
-    ;;
-esac
 wait_seconds=300
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -47,7 +34,7 @@ trap cleanup EXIT
 
 jq --arg name "$name" --arg uuid "$(cat "$dir/users/$name")" \
   --arg public_key "$(cat "$dir/public_key")" --arg short_id "$(cat "$dir/short_id")" \
-  -f "$fill" "$profiles" | jq "$bootstrap_jq" >"$work/profile.json"
+  -f "$fill" "$profiles" >"$work/profile.json"
 
 token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 port=$(shuf -i 40000-59999 -n 1)
@@ -60,7 +47,7 @@ PROFILE=$work/profile.json TOKEN=$token SERVED=$work/served \
 server=$!
 
 url="http://$lan:$port/$token"
-import="sing-box://import-remote-profile?url=$(printf '%s' "$url" | jq -sRr @uri)#$(printf '%s' "$profile_name" | jq -sRr @uri)"
+import="sing-box://import-remote-profile?url=$(printf '%s' "$url" | jq -sRr @uri)#$(printf '%s' "$name" | jq -sRr @uri)"
 printf '%s\n' "$import" | qrencode -t ansiutf8
 echo "Scan the code in the sing-box app and turn Auto Update off before Create"
 echo "The profile is served on $lan:$port for $wait_seconds seconds or until the device fetches it"

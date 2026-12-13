@@ -28,7 +28,7 @@
         hiddenDomains = ["\\.arpa$"];
         localLists = {
           directory = "/home/seyhan/sertchan/stella/lists";
-          files = map (list: "${list}/domains.txt") [
+          files = map (list: "adblock/${list}.txt") [
             "standard/ads"
             "standard/tracking"
             "standard/telemetry"

@@ -1,3 +1,8 @@
+for _ in $(seq 60); do
+  curl -s -o /dev/null "$api/auth" && [ -s "$cli_pw" ] && break
+  sleep 1
+done
+
 sid=$(jq -n --rawfile password "$cli_pw" '{password: ($password | rtrimstr("\n"))}' |
   curl -sS --fail -X POST "$api/auth" --data @- | jq -r '.session.sid')
 

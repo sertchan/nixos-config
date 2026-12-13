@@ -5,7 +5,7 @@
 }: let
   inherit (lib.modules) mkForce mkIf mkRemovedOptionModule;
   inherit (lib.options) mkEnableOption mkOption;
-  inherit (lib.types) listOf port str;
+  inherit (lib.types) listOf nullOr port str;
 
   cfg = config.modules.services.pihole;
 
@@ -72,6 +72,27 @@ in {
         These are the only lists Pi-hole keeps. A list added through the dashboard
         or the API is removed on the next activation or boot
       '';
+    };
+
+    localLists = {
+      directory = mkOption {
+        type = nullOr str;
+        default = null;
+        example = "/home/seyhan/sertchan/stella/lists";
+        description = ''
+          Folder of blocklists on this machine, or null to use none
+
+          Every Pi-hole unit sees the folder read-only, so it may sit in a home that the
+          pihole user cannot enter. Gravity runs again whenever one of the files changes
+        '';
+      };
+
+      files = mkOption {
+        type = listOf str;
+        default = [];
+        example = ["standard/ads/domains.txt"];
+        description = "Blocklists inside modules.services.pihole.localLists.directory, as paths relative to it";
+      };
     };
   };
 

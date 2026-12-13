@@ -94,6 +94,27 @@ in {
       };
     };
 
+    handshakeResolver = {
+      address = mkOption {
+        type = str;
+        default = "127.0.0.53";
+        example = "127.0.0.1";
+        description = ''
+          Loopback resolver that finds the address of the site Reality imitates
+
+          The server looks the site up for every handshake. A resolver that caches
+          and keeps no query log, such as Unbound, keeps these lookups fast and out
+          of the client resolver's log
+        '';
+      };
+
+      port = mkOption {
+        type = port;
+        default = 53;
+        description = "Port of modules.services.realityProxy.handshakeResolver.address";
+      };
+    };
+
     dashboard = {
       address = mkOption {
         type = str;

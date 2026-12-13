@@ -16,6 +16,7 @@
   firstInnerPort = 44300;
   sniffedProtocols = ["tls"];
   replayWindow = "1m";
+  handshakeResolverTag = "handshake";
   servicePort = 10443;
 
   dnsPort = 53;
@@ -96,6 +97,12 @@
             type = "local";
             tag = "system";
           }
+          {
+            type = "udp";
+            tag = handshakeResolverTag;
+            server = cfg.handshakeResolver.address;
+            server_port = cfg.handshakeResolver.port;
+          }
         ]
         ++ imap0 (index: _: {
           type = "udp";
@@ -141,6 +148,7 @@
             handshake = {
               server = inner.camouflage;
               server_port = 443;
+              domain_resolver = handshakeResolverTag;
             };
             private_key._secret = "${secrets}/private_key";
             short_id = [{_secret = "${secrets}/short_id";}];

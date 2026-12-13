@@ -11,6 +11,7 @@
 
   loopback = "127.0.0.1";
   queryRetentionDays = 30;
+  cachedAnswers = 50000;
 in {
   options.modules.services.pihole = {
     enable = mkEnableOption "Pi-hole filtering in front of an Unbound that recurses over UDP, with a TCP Unbound through zapret for blocked names";
@@ -137,6 +138,7 @@ in {
             domainNeeded = true;
             bogusPriv = true;
             blocking.mode = "NULL";
+            cache.size = cachedAnswers;
           };
           database = {
             maxDBdays = queryRetentionDays;

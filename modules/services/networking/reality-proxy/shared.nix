@@ -22,8 +22,6 @@
   dnsPort = 53;
   httpPort = 80;
   tunnelResolver = "10.53.0.53";
-  dohPort = 443;
-  dohPath = "/dns-query";
   firstDeviceOctet = 10;
 
   deviceAddress = index: "127.0.0.${toString (firstDeviceOctet + index)}";
@@ -219,15 +217,8 @@
           detour = "proxy";
         }
         {
-          type = "https";
+          type = "local";
           tag = "bootstrap";
-          server = cfg.bootstrapResolver.address;
-          server_port = dohPort;
-          path = dohPath;
-          tls = {
-            enabled = true;
-            server_name = cfg.bootstrapResolver.serverName;
-          };
         }
       ];
       final = "remote";

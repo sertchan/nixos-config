@@ -48,6 +48,7 @@
           address = "127.0.0.1";
           inherit (config.modules.services.pihole) port;
         };
+        nxdomainSuffixes = ["arpa"];
         handshakeResolver = {
           address = "127.0.0.1";
           port = config.modules.services.pihole.upstreamPort;

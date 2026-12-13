@@ -35,6 +35,8 @@
       harden-dnssec-stripped: yes
       cache-min-ttl: ${toString hourSeconds}
       cache-max-ttl: ${toString weekSeconds}
+      msg-cache-size: 64m
+      rrset-cache-size: 128m
       aggressive-nsec: yes
       deny-any: yes
       tcp-upstream: yes

@@ -25,6 +25,7 @@
       zapret.enable = true;
       pihole = {
         enable = true;
+        hiddenDomains = ["\\.arpa$"];
         localLists = {
           directory = "/home/seyhan/sertchan/stella/lists";
           files = map (list: "${list}/domains.txt") [

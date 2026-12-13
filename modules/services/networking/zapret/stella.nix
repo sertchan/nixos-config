@@ -13,7 +13,7 @@
   zapret2 = config.services.zapret2;
   shared = import ./shared.nix {inherit config lib;};
 
-  inherit (shared) dnsPort packetFilter;
+  inherit (shared) packetFilter;
 
   stellaGroup = "stella-dpi";
   stellaGid = 2470;
@@ -47,13 +47,11 @@ in
         ct mark & ${stellaConnectionMark} == 0 return
         meta mark & $DESYNC_MARK != 0 return
         meta l4proto tcp tcp dport $TCP_PORT ${packetFilter "original"} queue num ${toString stellaQueue} bypass
-        meta l4proto tcp tcp dport ${toString dnsPort} ${packetFilter "original"} queue num ${toString stellaQueue} bypass
       }
       chain stella_skip_hostlist {
         type filter hook postrouting priority 100; policy accept;
         ct mark & ${stellaConnectionMark} == 0 return
         meta l4proto tcp tcp dport $TCP_PORT ${packetFilter "original"} meta mark & $DESYNC_MARK == 0 meta mark set meta mark | $DESYNC_MARK
-        meta l4proto tcp tcp dport ${toString dnsPort} ${packetFilter "original"} meta mark & $DESYNC_MARK == 0 meta mark set meta mark | $DESYNC_MARK
       }
       chain stella_pre {
         type filter hook prerouting priority -102; policy accept;
@@ -62,7 +60,6 @@ in
         ip6 saddr @local6 return
         ct mark & ${stellaConnectionMark} == 0 return
         meta mark & $DESYNC_MARK == 0 meta l4proto tcp tcp sport $TCP_PORT ${packetFilter "reply"} queue num ${toString stellaQueue} bypass
-        meta mark & $DESYNC_MARK == 0 meta l4proto tcp tcp sport ${toString dnsPort} ${packetFilter "reply"} queue num ${toString stellaQueue} bypass
       }
     '';
 

@@ -13,6 +13,7 @@
   queryRetentionDays = 30;
   cachedAnswers = 50000;
   staleAnswerSeconds = 86400;
+  chromePrefetchCheck = "dns-tunnel-check.googlezip.net";
 in {
   options.modules.services.pihole = {
     enable = mkEnableOption "Pi-hole filtering in front of an Unbound that recurses over UDP, with a TCP Unbound through zapret for blocked names";
@@ -139,6 +140,10 @@ in {
             domainNeeded = true;
             bogusPriv = true;
             blocking.mode = "NULL";
+            specialDomains = {
+              mozillaCanary = true;
+              iCloudPrivateRelay = false;
+            };
             cache = {
               size = cachedAnswers;
               optimizer = staleAnswerSeconds;
@@ -157,7 +162,7 @@ in {
             cli_pw = true;
             excludeDomains = cfg.hiddenDomains;
           };
-          misc.dnsmasq_lines = ["strict-order"];
+          misc.dnsmasq_lines = ["strict-order" "address=/${chromePrefetchCheck}/"];
         };
       };
 

@@ -14,6 +14,8 @@
   hourSeconds = 3600;
   weekSeconds = 604800;
   servedStaleSeconds = weekSeconds;
+  shortestHoldSeconds = 6 * hourSeconds;
+  longestHoldSeconds = 30 * 24 * hourSeconds;
 
   unboundConfig = "/etc/unbound/unbound.conf";
   cacheDump = "${unbound.stateDir}/cache.dump";
@@ -54,8 +56,8 @@ in {
           serve-expired = true;
           serve-expired-ttl = servedStaleSeconds;
           serve-expired-reply-ttl = hourSeconds;
-          cache-min-ttl = hourSeconds;
-          cache-max-ttl = weekSeconds;
+          cache-min-ttl = shortestHoldSeconds;
+          cache-max-ttl = longestHoldSeconds;
           msg-cache-size = "256m";
           rrset-cache-size = "512m";
           key-cache-size = "64m";

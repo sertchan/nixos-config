@@ -8,7 +8,7 @@
   inherit (lib.lists) all any imap0;
   inherit (lib.modules) mkForce mkIf mkRemovedOptionModule;
   inherit (lib.options) literalExpression mkEnableOption mkOption;
-  inherit (lib.types) attrsOf enum nullOr port str submodule;
+  inherit (lib.types) attrsOf enum listOf nullOr port str submodule;
 
   cfg = config.modules.services.realityProxy;
   shared = import ./shared.nix {inherit config lib;};
@@ -92,6 +92,19 @@ in {
         default = 53;
         description = "Port of modules.services.realityProxy.clientResolver.address";
       };
+    };
+
+    nxdomainSuffixes = mkOption {
+      type = listOf str;
+      default = [];
+      example = ["arpa"];
+      description = ''
+        Domain suffixes the server answers with NXDOMAIN itself
+
+        Client queries for these names never reach
+        modules.services.realityProxy.clientResolver, so they stay out of its log
+        and statistics
+      '';
     };
 
     handshakeResolver = {

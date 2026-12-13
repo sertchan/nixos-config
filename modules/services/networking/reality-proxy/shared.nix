@@ -113,7 +113,14 @@
         })
         devices;
       rules =
-        imap0 (index: name: {
+        optionals (cfg.nxdomainSuffixes != []) [
+          {
+            domain_suffix = cfg.nxdomainSuffixes;
+            action = "predefined";
+            rcode = "NXDOMAIN";
+          }
+        ]
+        ++ imap0 (index: name: {
           auth_user = [name];
           server = deviceTag index;
         })

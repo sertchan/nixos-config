@@ -71,6 +71,17 @@ in {
       '';
     };
 
+    hiddenDomains = mkOption {
+      type = listOf str;
+      default = [];
+      example = ["\\.arpa$"];
+      description = ''
+        Regular expressions of domains the dashboard leaves out of the query log and the top lists
+
+        Pi-hole still answers and counts these queries
+      '';
+    };
+
     localLists = {
       directory = mkOption {
         type = nullOr str;
@@ -136,7 +147,10 @@ in {
             ipv6.active = false;
             sync.active = false;
           };
-          webserver.api.cli_pw = true;
+          webserver.api = {
+            cli_pw = true;
+            excludeDomains = cfg.hiddenDomains;
+          };
           misc.dnsmasq_lines = ["strict-order"];
         };
       };

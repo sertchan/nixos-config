@@ -17,6 +17,10 @@
   replayWindow = "1m";
   handshakeResolverTag = "handshake";
   servicePort = 10443;
+  fakeTag = "fakeip";
+  fakeIPv4 = "198.18.0.0/15";
+  fakeIPv6 = "fc00::/18";
+  quicPort = 443;
   muxLinks = 2;
   muxStreamsBeforeNewLink = 8;
 
@@ -202,8 +206,13 @@
             override_port = cfg.dashboard.port;
           }
         ]
+        ++ imap0 (index: name: {
+          auth_user = [name];
+          action = "resolve";
+          server = deviceTag index;
+        })
+        devices
         ++ [
-          {action = "resolve";}
           {
             ip_is_private = true;
             action = "reject";
@@ -230,6 +239,23 @@
         {
           type = "local";
           tag = "bootstrap";
+        }
+        {
+          type = "fakeip";
+          tag = fakeTag;
+          inet4_range = fakeIPv4;
+          inet6_range = fakeIPv6;
+        }
+      ];
+      rules = [
+        {
+          query_type = ["A" "AAAA"];
+          server = fakeTag;
+        }
+        {
+          query_type = ["HTTPS" "SVCB"];
+          action = "predefined";
+          rcode = "NOERROR";
         }
       ];
       final = "remote";
@@ -280,12 +306,22 @@
       }
     ];
 
+    experimental.cache_file = {
+      enabled = true;
+      store_fakeip = true;
+    };
+
     route = {
       rules = [
         {action = "sniff";}
         {
           protocol = "dns";
           action = "hijack-dns";
+        }
+        {
+          network = "udp";
+          port = quicPort;
+          action = "reject";
         }
       ];
       final = "proxy";

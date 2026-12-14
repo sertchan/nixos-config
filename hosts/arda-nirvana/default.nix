@@ -40,6 +40,8 @@
       realityProxy = {
         enable = true;
         endpoint = "seyhan.mooo.com";
+        ownSite.enable = true;
+        probeCamouflage = config.modules.services.realityProxy.endpoint;
         clientResolver = {
           address = "127.0.0.1";
           inherit (config.modules.services.pihole) port;
@@ -51,9 +53,14 @@
         };
         dashboard.port = config.modules.services.pihole.webPort;
         users = {
-          "Arda iPhone 13" = {};
-          "Arda iPad Pro 11-inch M5" = {};
+          "Arda iPhone 13" = {
+            camouflage = config.modules.services.realityProxy.endpoint;
+          };
+          "Arda iPad Pro 11-inch M5" = {
+            camouflage = config.modules.services.realityProxy.endpoint;
+          };
           "Arda Galaxy Tab S9 Ultra" = {
+            camouflage = config.modules.services.realityProxy.endpoint;
             fingerprint = "chrome";
           };
         };

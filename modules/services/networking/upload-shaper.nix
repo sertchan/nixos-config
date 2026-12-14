@@ -13,13 +13,24 @@
 
   device = "sys-subsystem-net-devices-${utils.escapeSystemdPath cfg.interface}.device";
   tc = "${pkgs.iproute2}/bin/tc";
+  frameBytes = 1514;
+  bucketWaitMs = 300;
+
+  apply = pkgs.writeShellScript "upload-shaper-apply" ''
+    set -eu
+    ${tc} qdisc replace dev ${cfg.interface} root handle 1: tbf rate ${toString cfg.uploadKbit}kbit burst ${toString cfg.burstBytes} peakrate ${toString cfg.peakKbit}kbit mtu ${toString frameBytes} latency ${toString bucketWaitMs}ms
+    ${tc} qdisc replace dev ${cfg.interface} parent 1:1 cake unlimited besteffort
+  '';
 in {
   options.modules.services.uploadShaper = {
     enable = mkEnableOption ''
-      CAKE on the uplink interface, shaped just below the line's upload rate
+      a token bucket on the uplink interface that copies the ISP's upload policer
+      with a margin, with CAKE under it
 
-      The queue then forms on this machine, where CAKE keeps flows apart and
-      drops early, instead of in the router, which drops late and in bursts
+      The policer lets a burst through above its rate and then drops what goes
+      over it. A smaller and slower bucket here uses that burst for short
+      uploads, never empties the ISP's bucket, and keeps the queue on this
+      machine, where CAKE keeps flows apart and drops early
     '';
 
     interface = mkOption {
@@ -30,23 +41,42 @@ in {
 
     uploadKbit = mkOption {
       type = ints.positive;
-      example = 19500;
-      description = "Shaped rate in kbit/s, a little below the rate the line keeps up for minutes, not the burst a short test sees";
+      example = 19000;
+      description = "Rate the bucket refills at in kbit/s, a little below the rate the line keeps up for minutes";
+    };
+
+    burstBytes = mkOption {
+      type = ints.positive;
+      example = 3000000;
+      description = "Bucket size in bytes, smaller than the burst the ISP lets through before it starts dropping";
+    };
+
+    peakKbit = mkOption {
+      type = ints.positive;
+      example = 38000;
+      description = "Highest rate in kbit/s while the bucket holds tokens, below the rate the line takes without loss";
     };
   };
 
   config = mkIf cfg.enable {
-    boot.kernelModules = ["sch_cake"];
+    assertions = [
+      {
+        assertion = cfg.peakKbit > cfg.uploadKbit;
+        message = "modules.services.uploadShaper.peakKbit is not above uploadKbit, so the bucket could never be spent faster than it refills. Raise peakKbit";
+      }
+    ];
+
+    boot.kernelModules = ["sch_tbf" "sch_cake"];
 
     systemd.services.upload-shaper = {
-      description = "Shape uploads on ${cfg.interface} with CAKE";
+      description = "Shape uploads on ${cfg.interface} with a token bucket and CAKE";
       bindsTo = [device];
       after = [device];
       wantedBy = [device "multi-user.target"];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = "${tc} qdisc replace dev ${cfg.interface} root cake bandwidth ${toString cfg.uploadKbit}kbit besteffort";
+        ExecStart = apply;
         ExecStop = "-${tc} qdisc del dev ${cfg.interface} root";
         AmbientCapabilities = ["CAP_NET_ADMIN"];
         CapabilityBoundingSet = ["CAP_NET_ADMIN"];

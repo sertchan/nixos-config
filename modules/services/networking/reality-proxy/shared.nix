@@ -10,7 +10,6 @@
   cfg = config.modules.services.realityProxy;
 
   secretDir = "/var/lib/sing-box/reality";
-  flow = "xtls-rprx-vision";
   anyAddress = "::";
   loopback = "127.0.0.1";
   firstInnerPort = 44300;
@@ -139,9 +138,13 @@
         type = "vless";
         inherit (inner) tag listen;
         listen_port = inner.port;
+        multiplex = {
+          enabled = true;
+          padding = true;
+        };
         users =
           mapAttrsToList (name: _: {
-            inherit name flow;
+            inherit name;
             uuid._secret = "${secrets}/users/${name}";
           })
           (filterAttrs (_: user: user.camouflage == inner.camouflage) users);
@@ -241,7 +244,11 @@
         server = cfg.endpoint;
         server_port = cfg.port;
         uuid = "";
-        inherit flow;
+        multiplex = {
+          enabled = true;
+          protocol = "h2mux";
+          padding = true;
+        };
         domain_resolver = "bootstrap";
         tls = {
           enabled = true;

@@ -4,5 +4,6 @@
     ./keys.nix
     ./link-script.nix
     ./checks.nix
+    ./own-site.nix
   ];
 }

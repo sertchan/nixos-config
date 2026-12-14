@@ -155,11 +155,17 @@
           server_name = inner.camouflage;
           reality = {
             enabled = true;
-            handshake = {
-              server = inner.camouflage;
-              server_port = 443;
-              domain_resolver = handshakeResolverTag;
-            };
+            handshake =
+              if cfg.ownSite.enable && inner.camouflage == cfg.endpoint
+              then {
+                server = loopback;
+                server_port = cfg.ownSite.port;
+              }
+              else {
+                server = inner.camouflage;
+                server_port = 443;
+                domain_resolver = handshakeResolverTag;
+              };
             private_key._secret = "${secrets}/private_key";
             short_id = [{_secret = "${secrets}/short_id";}];
             max_time_difference = replayWindow;

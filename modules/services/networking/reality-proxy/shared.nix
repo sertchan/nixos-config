@@ -21,8 +21,8 @@
   fakeIPv4 = "198.18.0.0/15";
   fakeIPv6 = "fc00::/18";
   quicPort = 443;
-  muxLinks = 2;
-  muxStreamsBeforeNewLink = 8;
+  muxLinks = 4;
+  muxStreamsBeforeNewLink = 4;
 
   dnsPort = 53;
   httpPort = 80;

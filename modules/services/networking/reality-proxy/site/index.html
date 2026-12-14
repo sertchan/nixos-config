@@ -9,30 +9,28 @@
 html{background:radial-gradient(#fff 1px,transparent 1px) 0 0/40px 40px,radial-gradient(#9cf 1px,transparent 1px) 20px 20px/40px 40px,#000}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:"Comic Sans MS","Comic Sans",Verdana,sans-serif;color:#fff}
 .win{width:min(560px,92vw);background:#c0c0c0;border:3px outset #fff;box-shadow:6px 6px 0 #000a;padding-bottom:2px}
-.bar{background:linear-gradient(90deg,#000080,#1084d0);color:#fff;font:bold 13px Tahoma,Verdana,sans-serif;padding:4px 6px;display:flex;justify-content:space-between}
-.bar span{background:#c0c0c0;color:#000;border:2px outset #fff;width:14px;height:12px;line-height:10px;text-align:center;font-size:11px}
+.bar{background:linear-gradient(90deg,#000080,#1084d0);color:#fff;font:bold 13px Tahoma,Verdana,sans-serif;padding:4px 6px;position:relative;text-align:center}
+.bar span{position:absolute;right:6px;top:4px;background:#c0c0c0;color:#000;border:2px outset #fff;width:14px;height:12px;line-height:10px;text-align:center;font-size:11px}
 .in{margin:8px;padding:18px;border:2px inset #fff;background:linear-gradient(180deg,#1a0033,#3d0066);text-align:center}
 .tape{height:22px;background:repeating-linear-gradient(-45deg,#ffcc00 0 16px,#000 16px 32px);animation:roll 1s linear infinite;background-size:45px 45px}
 @keyframes roll{to{background-position:45px 0}}
 h1{margin:16px 0 4px;font-size:clamp(26px,7vw,42px);letter-spacing:2px;background:linear-gradient(90deg,#f0f,#0ff,#ff0,#f0f);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 3s linear infinite;text-shadow:none}
 @keyframes shine{to{background-position:300% 0}}
-.blink{color:#ff0;font-weight:bold;animation:blink 1s steps(2,start) infinite}
+.blink{color:#ff0;font-weight:bold;margin-bottom:16px;animation:blink 1s steps(2,start) infinite}
 @keyframes blink{to{visibility:hidden}}
 .dig{font-size:56px;display:inline-block;animation:dig .6s ease-in-out infinite alternate}
 @keyframes dig{to{transform:rotate(-18deg) translateY(-4px)}}
-p{margin:10px 0;color:#cff}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
 <div class="win">
-<div class="bar">seyhan.exe<span>x</span></div>
+<div class="bar">seyhan<span>x</span></div>
 <div class="in">
 <div class="tape"></div>
 <div class="dig">&#x1F6A7;</div>
 <h1>UNDER CONSTRUCTION</h1>
 <div class="blink">&#9733; COMING SOON &#9733;</div>
-<p>Bu sayfa yap&#305;m a&#351;amas&#305;nda.<br>Daha sonra tekrar u&#287;ray&#305;n!</p>
 <div class="tape" style="margin-top:16px"></div>
 </div>
 </div>

@@ -37,6 +37,11 @@
           ];
         };
       };
+      uploadShaper = {
+        enable = true;
+        interface = "wlp0s20f3";
+        uploadMbit = 18;
+      };
       realityProxy = {
         enable = true;
         endpoint = "seyhan.mooo.com";

@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }: let
   inherit (lib.modules) mkIf;
@@ -15,7 +16,15 @@
   anyIPv4 = "0.0.0.0";
   anyIPv6 = "[::]";
 
-  page = ./site;
+  fontFile = "comic-neue-bold.woff2";
+
+  page = pkgs.runCommand "reality-own-site" {nativeBuildInputs = [pkgs.woff2];} ''
+    mkdir $out
+    cp ${./site/index.html} $out/index.html
+    cp ${pkgs.comic-neue}/share/fonts/truetype/ComicNeue-Bold.ttf font.ttf
+    woff2_compress font.ttf
+    cp font.woff2 $out/${fontFile}
+  '';
 in {
   options.modules.services.realityProxy.ownSite = {
     enable = mkEnableOption ''

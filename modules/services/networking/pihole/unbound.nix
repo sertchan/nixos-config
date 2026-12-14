@@ -12,6 +12,8 @@
 
   loopbacks = ["127.0.0.1" "::1"];
   servedStaleSeconds = 86400;
+  shortestHoldSeconds = 3600;
+  staleReplySeconds = 30;
   cloudflareName = "cloudflare-dns.com";
   cloudflareAddresses = ["1.1.1.1" "1.0.0.1" "2606:4700:4700::1111" "2606:4700:4700::1001"];
 
@@ -53,6 +55,9 @@ in {
           prefetch-key = true;
           serve-expired = true;
           serve-expired-ttl = servedStaleSeconds;
+          serve-expired-reply-ttl = staleReplySeconds;
+          serve-expired-client-timeout = 0;
+          cache-min-ttl = shortestHoldSeconds;
           tls-cert-bundle = config.security.pki.caBundle;
           aggressive-nsec = true;
           deny-any = true;

@@ -17,6 +17,8 @@
   replayWindow = "1m";
   handshakeResolverTag = "handshake";
   servicePort = 10443;
+  muxLinks = 2;
+  muxStreamsBeforeNewLink = 8;
 
   dnsPort = 53;
   httpPort = 80;
@@ -248,6 +250,8 @@
           enabled = true;
           protocol = "h2mux";
           padding = true;
+          max_connections = muxLinks;
+          min_streams = muxStreamsBeforeNewLink;
         };
         domain_resolver = "bootstrap";
         tls = {

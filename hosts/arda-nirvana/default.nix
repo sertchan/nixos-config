@@ -40,7 +40,7 @@
       uploadShaper = {
         enable = true;
         interface = "wlp0s20f3";
-        uploadMbit = 23;
+        uploadKbit = 19500;
       };
       realityProxy = {
         enable = true;

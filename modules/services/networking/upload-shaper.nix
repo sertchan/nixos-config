@@ -28,10 +28,10 @@ in {
       description = "Interface whose outgoing traffic is shaped";
     };
 
-    uploadMbit = mkOption {
+    uploadKbit = mkOption {
       type = ints.positive;
-      example = 18;
-      description = "Shaped rate in Mbit/s, set at or a little below the measured upload of the line";
+      example = 19500;
+      description = "Shaped rate in kbit/s, a little below the rate the line keeps up for minutes, not the burst a short test sees";
     };
   };
 
@@ -46,7 +46,7 @@ in {
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = "${tc} qdisc replace dev ${cfg.interface} root cake bandwidth ${toString cfg.uploadMbit}mbit besteffort";
+        ExecStart = "${tc} qdisc replace dev ${cfg.interface} root cake bandwidth ${toString cfg.uploadKbit}kbit besteffort";
         ExecStop = "-${tc} qdisc del dev ${cfg.interface} root";
         AmbientCapabilities = ["CAP_NET_ADMIN"];
         CapabilityBoundingSet = ["CAP_NET_ADMIN"];

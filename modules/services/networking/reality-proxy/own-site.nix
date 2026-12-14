@@ -1,7 +1,6 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }: let
   inherit (lib.modules) mkIf;
@@ -16,19 +15,7 @@
   anyIPv4 = "0.0.0.0";
   anyIPv6 = "[::]";
 
-  page = pkgs.writeTextDir "index.html" ''
-    <!DOCTYPE html>
-    <html lang="tr">
-    <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Seyhan</title>
-    </head>
-    <body>
-    <h1>Seyhan</h1>
-    </body>
-    </html>
-  '';
+  page = ./site;
 in {
   options.modules.services.realityProxy.ownSite = {
     enable = mkEnableOption ''

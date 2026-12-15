@@ -19,18 +19,18 @@
   apply = pkgs.writeShellScript "upload-shaper-apply" ''
     set -eu
     ${tc} qdisc replace dev ${cfg.interface} root handle 1: tbf rate ${toString cfg.uploadKbit}kbit burst ${toString cfg.burstBytes} peakrate ${toString cfg.peakKbit}kbit mtu ${toString frameBytes} latency ${toString bucketWaitMs}ms
-    ${tc} qdisc replace dev ${cfg.interface} parent 1:1 cake unlimited besteffort
+    ${tc} qdisc replace dev ${cfg.interface} parent 1:1 fq
   '';
 in {
   options.modules.services.uploadShaper = {
     enable = mkEnableOption ''
       a token bucket on the uplink interface that copies the ISP's upload policer
-      with a margin, with CAKE under it
+      with a margin, with fq under it
 
       The policer lets a burst through above its rate and then drops what goes
       over it. A smaller and slower bucket here uses that burst for short
       uploads, never empties the ISP's bucket, and keeps the queue on this
-      machine, where CAKE keeps flows apart and drops early
+      machine, where fq keeps flows apart and paces them without drops
     '';
 
     interface = mkOption {
@@ -66,10 +66,10 @@ in {
       }
     ];
 
-    boot.kernelModules = ["sch_tbf" "sch_cake"];
+    boot.kernelModules = ["sch_tbf" "sch_fq"];
 
     systemd.services.upload-shaper = {
-      description = "Shape uploads on ${cfg.interface} with a token bucket and CAKE";
+      description = "Shape uploads on ${cfg.interface} with a token bucket and fq";
       bindsTo = [device];
       after = [device];
       wantedBy = [device "multi-user.target"];

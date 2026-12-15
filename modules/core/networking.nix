@@ -37,7 +37,7 @@ in {
       "net.ipv4.icmp_echo_ignore_broadcasts" = 1;
       "net.ipv4.icmp_ignore_bogus_error_responses" = 1;
       "net.core.default_qdisc" = "fq";
-      "net.ipv4.tcp_congestion_control" = "cubic";
+      "net.ipv4.tcp_congestion_control" = "bbr";
       "net.ipv4.tcp_ecn" = 1;
       "net.ipv4.tcp_slow_start_after_idle" = 0;
       "net.ipv4.tcp_notsent_lowat" = unsentQueueBytes;

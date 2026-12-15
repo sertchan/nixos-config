@@ -280,7 +280,7 @@
         uuid = "";
         multiplex = {
           enabled = true;
-          protocol = "h2mux";
+          protocol = "smux";
           padding = true;
           max_connections = muxLinks;
           min_streams = muxStreamsBeforeNewLink;

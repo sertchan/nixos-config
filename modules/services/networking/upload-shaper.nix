@@ -14,12 +14,13 @@
   device = "sys-subsystem-net-devices-${utils.escapeSystemdPath cfg.interface}.device";
   tc = "${pkgs.iproute2}/bin/tc";
   frameBytes = 1514;
+  flowQueuePackets = 300;
   bucketWaitMs = 300;
 
   apply = pkgs.writeShellScript "upload-shaper-apply" ''
     set -eu
     ${tc} qdisc replace dev ${cfg.interface} root handle 1: tbf rate ${toString cfg.uploadKbit}kbit burst ${toString cfg.burstBytes} peakrate ${toString cfg.peakKbit}kbit mtu ${toString frameBytes} latency ${toString bucketWaitMs}ms
-    ${tc} qdisc replace dev ${cfg.interface} parent 1:1 fq
+    ${tc} qdisc replace dev ${cfg.interface} parent 1:1 fq flow_limit ${toString flowQueuePackets}
   '';
 in {
   options.modules.services.uploadShaper = {

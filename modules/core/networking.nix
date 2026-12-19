@@ -46,7 +46,7 @@ in {
   networking = {
     nftables.enable = mkDefault true;
     networkmanager = {
-      enable = true;
+      enable = mkDefault true;
       wifi.macAddress = "stable-ssid";
     };
   };
@@ -57,7 +57,7 @@ in {
   };
 
   services.resolved = {
-    enable = true;
+    enable = mkDefault true;
     settings = {
       Resolve = {
         DNSOverTLS = mkDefault "true";

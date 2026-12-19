@@ -1,9 +1,9 @@
 #![forbid(unsafe_code)]
 
 use std::collections::HashSet;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::Write as _;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
@@ -22,24 +22,43 @@ const CLIENTS_RAW: &str = match option_env!("REALITY_CLIENTS") {
     None => "",
 };
 
+fn is_valid_client_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', '\0'])
+}
+
 fn non_empty_file(path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
 }
 
 fn write_secret_atomic(path: &Path, content: &str) -> std::io::Result<()> {
     let staged = PathBuf::from(format!("{}.new", path.display()));
+    if let Ok(meta) = fs::symlink_metadata(&staged) {
+        if meta.file_type().is_symlink() {
+            return Err(std::io::Error::other(format!(
+                "refusing symlink staging path {}",
+                staged.display()
+            )));
+        }
+        let _ = fs::remove_file(&staged);
+    }
     let result = OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(&staged)
-        .and_then(|mut file| file.write_all(content.as_bytes()));
+        .and_then(|mut file| {
+            file.write_all(content.as_bytes())?;
+            file.sync_all()
+        });
     if let Err(err) = result {
         let _ = fs::remove_file(&staged);
         return Err(err);
     }
-    fs::rename(&staged, path)
+    if let Err(err) = fs::rename(&staged, path) {
+        let _ = fs::remove_file(&staged);
+        return Err(err);
+    }
+    Ok(())
 }
 
 fn parse_keypair(output: &str) -> Option<(String, String)> {
@@ -78,8 +97,19 @@ fn reconcile_users(
     clients: &[String],
     mut make_uuid: impl FnMut() -> std::io::Result<String>,
 ) -> std::io::Result<()> {
-    fs::create_dir_all(users_dir)?;
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(users_dir)?;
     fs::set_permissions(users_dir, fs::Permissions::from_mode(0o700))?;
+
+    for name in clients {
+        if !is_valid_client_name(name) {
+            return Err(std::io::Error::other(format!(
+                "invalid Reality client name: {name}"
+            )));
+        }
+    }
 
     let wanted: HashSet<&str> = clients.iter().map(String::as_str).collect();
     for name in clients {
@@ -108,7 +138,11 @@ fn main() {
     let dir = PathBuf::from(SECRET_DIR);
     let users_dir = dir.join("users");
 
-    if let Err(err) = fs::create_dir_all(&users_dir) {
+    if let Err(err) = DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&users_dir)
+    {
         eprintln!("failed to create {}: {err}", users_dir.display());
         process::exit(1);
     }
@@ -203,6 +237,7 @@ mod tests {
         );
         assert_eq!(fs::read_to_string(dir.join("bob")).unwrap(), "new-uuid-1\n");
         assert!(!dir.join("stale").exists());
+        assert!(reconcile_users(&dir, &["../escape".to_owned()], || Ok("x\n".to_owned())).is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }

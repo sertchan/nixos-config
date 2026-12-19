@@ -6,7 +6,7 @@ use std::process;
 #[derive(Debug)]
 enum RenderError {
     InvalidProfiles,
-    UnknownClient(Vec<String>),
+    UnknownClient,
     MalformedProfile,
 }
 
@@ -21,9 +21,8 @@ fn render_client_profile(
         return Err(RenderError::InvalidProfiles);
     };
 
-    let known: Vec<String> = entries.iter().map(|(k, _)| k.clone()).collect();
     let Some((_, mut profile)) = entries.into_iter().find(|(k, _)| k == name) else {
-        return Err(RenderError::UnknownClient(known));
+        return Err(RenderError::UnknownClient);
     };
 
     let outbound = profile
@@ -75,18 +74,14 @@ fn run_harness() -> Result<(), String> {
             Ok(())
         }
         Err(RenderError::InvalidProfiles) => Err("invalid profiles JSON".to_owned()),
-        Err(RenderError::UnknownClient(known)) => Err(format!(
-            "unknown client {} (known: {})",
-            args[3],
-            known.join(", ")
-        )),
+        Err(RenderError::UnknownClient) => Err(format!("unknown client {}", args[3])),
         Err(RenderError::MalformedProfile) => Err("malformed client profile".to_owned()),
     }
 }
 
 #[cfg(not(harness))]
 mod runtime {
-    use super::{RenderError, render_client_profile};
+    use super::{Json, RenderError, parse_json, render_client_profile};
     use std::env;
     use std::fmt::Write as _;
     use std::fs::{self, File};
@@ -123,6 +118,17 @@ mod runtime {
     const MAX_LINE_BYTES: usize = 4096;
     const IO_TIMEOUT: Duration = Duration::from_secs(10);
     const POLL_INTERVAL: Duration = Duration::from_millis(50);
+
+    pub fn is_valid_client_name(name: &str) -> bool {
+        !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', '\0'])
+    }
+
+    fn known_clients(profiles_json: &[u8]) -> Result<Vec<String>, RenderError> {
+        let Some(Json::Object(entries)) = parse_json(profiles_json) else {
+            return Err(RenderError::InvalidProfiles);
+        };
+        Ok(entries.into_iter().map(|(k, _)| k).collect())
+    }
 
     fn ct_eq(a: &[u8], b: &[u8]) -> bool {
         if a.len() != b.len() {
@@ -221,16 +227,34 @@ mod runtime {
         buf.clear();
         let mut limited = reader.take((MAX_LINE_BYTES + 1) as u64);
         let n = limited.read_until(b'\n', buf).ok()?;
-        if n == 0 || buf.len() > MAX_LINE_BYTES {
+        if n == 0 || buf.len() > MAX_LINE_BYTES || !buf.ends_with(b"\n") {
             return None;
         }
         Some(n)
     }
 
-    fn handle_client(mut stream: TcpStream, expected_path: &str, body: &[u8]) -> bool {
+    fn apply_remaining_timeout(stream: &TcpStream, deadline: Instant) -> bool {
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            return false;
+        };
+        if remaining.is_zero() {
+            return false;
+        }
+        stream.set_read_timeout(Some(remaining)).is_ok()
+    }
+
+    fn handle_client(
+        mut stream: TcpStream,
+        expected_path: &str,
+        body: &[u8],
+        overall_deadline: Instant,
+    ) -> bool {
         let _ = stream.set_nonblocking(false);
-        let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
+        let conn_deadline = (Instant::now() + IO_TIMEOUT).min(overall_deadline);
         let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
+        if !apply_remaining_timeout(&stream, conn_deadline) {
+            return false;
+        }
 
         let Ok(clone) = stream.try_clone() else {
             return false;
@@ -256,6 +280,9 @@ mod runtime {
 
         let mut header_count = 0usize;
         loop {
+            if !apply_remaining_timeout(&stream, conn_deadline) {
+                return false;
+            }
             if read_bounded_line(&mut reader, &mut line_buf).is_none() {
                 return false;
             }
@@ -303,7 +330,7 @@ mod runtime {
         while Instant::now() < deadline {
             match listener.accept() {
                 Ok((stream, _)) => {
-                    if handle_client(stream, &expected_path, body) {
+                    if handle_client(stream, &expected_path, body, deadline) {
                         return true;
                     }
                 }
@@ -322,6 +349,9 @@ mod runtime {
             .nth(1)
             .filter(|s| !s.is_empty())
             .ok_or_else(|| usage.to_owned())?;
+        if !is_valid_client_name(&name) {
+            return Err(format!("invalid client name: {name}"));
+        }
 
         let is_root = fs::metadata("/proc/self").is_ok_and(|meta| meta.uid() == 0);
         if !is_root {
@@ -332,29 +362,21 @@ mod runtime {
 
         let profiles_bytes = fs::read(PROFILES_PATH)
             .map_err(|err| format!("failed to read {PROFILES_PATH}: {err}"))?;
+        let known = known_clients(&profiles_bytes)
+            .map_err(|_| "failed to parse client profiles".to_owned())?;
+        if !known.iter().any(|client| client == &name) {
+            eprintln!("{name} is not in modules.services.realityProxy.users. Known clients:");
+            for client in known {
+                println!("{client}");
+            }
+            return Err(String::new());
+        }
 
         let dir = Path::new(SECRET_DIR);
         let user_uuid_path = dir.join("users").join(&name);
         let uuid = fs::read_to_string(&user_uuid_path).unwrap_or_default();
         let public_key = fs::read_to_string(dir.join("public_key")).unwrap_or_default();
         let short_id = fs::read_to_string(dir.join("short_id")).unwrap_or_default();
-
-        let rendered =
-            match render_client_profile(&profiles_bytes, &name, &uuid, &public_key, &short_id) {
-                Ok(json) => json,
-                Err(RenderError::UnknownClient(known)) => {
-                    eprintln!(
-                        "{name} is not in modules.services.realityProxy.users. Known clients:"
-                    );
-                    for client in known {
-                        println!("{client}");
-                    }
-                    return Err(String::new());
-                }
-                Err(RenderError::InvalidProfiles | RenderError::MalformedProfile) => {
-                    return Err("failed to render client profile".to_owned());
-                }
-            };
 
         if uuid.trim().is_empty() {
             return Err(format!(
@@ -367,6 +389,9 @@ mod runtime {
                 "Reality keys in {SECRET_DIR} are missing. Activate the configuration first"
             ));
         }
+
+        let rendered = render_client_profile(&profiles_bytes, &name, &uuid, &public_key, &short_id)
+            .map_err(|_| "failed to render client profile".to_owned())?;
 
         let lan = detect_lan_ipv4()
             .ok_or_else(|| "no IPv4 route, connect to the network the device is on".to_owned())?;
@@ -397,6 +422,14 @@ mod runtime {
             ])
             .output()
             .map_err(|err| format!("failed to run nft: {err}"))?;
+        if !nft_out.status.success() {
+            let stderr = String::from_utf8_lossy(&nft_out.stderr);
+            return Err(format!(
+                "nft exited with {} opening {lan}:{port}: {}",
+                nft_out.status,
+                stderr.trim()
+            ));
+        }
         let handle = parse_nft_handle(&String::from_utf8_lossy(&nft_out.stdout))
             .ok_or_else(|| format!("failed to open temporary firewall rule on {lan}:{port}"))?;
         let _guard = NftRuleGuard { handle };
@@ -416,7 +449,11 @@ mod runtime {
             let _ = stdin.write_all(import_uri.as_bytes());
             let _ = stdin.write_all(b"\n");
         }
-        let _ = qr.wait();
+        match qr.wait() {
+            Ok(status) if status.success() => {}
+            Ok(status) => eprintln!("qrencode exited with {status}"),
+            Err(err) => eprintln!("qrencode wait failed: {err}"),
+        }
 
         println!("Scan the code in the sing-box app and turn Auto Update off before Create");
         println!(
@@ -453,7 +490,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::runtime::{parse_nft_handle, serve_once, url_encode};
+    use super::runtime::{is_valid_client_name, parse_nft_handle, serve_once, url_encode};
     use super::*;
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
@@ -499,10 +536,7 @@ mod tests {
         assert!(roundtrip.contains("\"short_id\":\"sid-3\""));
 
         let err = render_client_profile(profiles, "Missing", "u", "p", "s").err();
-        match err {
-            Some(RenderError::UnknownClient(known)) => assert_eq!(known, vec!["Phone"]),
-            _ => panic!("expected UnknownClient"),
-        }
+        assert!(matches!(err, Some(RenderError::UnknownClient)));
     }
 
     #[test]
@@ -514,6 +548,10 @@ mod tests {
             Some("42".to_owned())
         );
         assert_eq!(url_encode("Arda iPhone 13"), "Arda%20iPhone%2013");
+        assert!(is_valid_client_name("Arda iPhone 13"));
+        for bad in ["", ".", "..", "../private_key", "a/b", "a\\b", "a\0b"] {
+            assert!(!is_valid_client_name(bad));
+        }
     }
 
     #[test]

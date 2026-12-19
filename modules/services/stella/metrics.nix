@@ -4,7 +4,7 @@
   pkgs,
   ...
 }: let
-  inherit (lib.meta) getExe;
+  inherit (lib.meta) getExe getExe';
   inherit (lib.modules) mkIf mkRenamedOptionModule;
   inherit (lib.options) literalExpression mkEnableOption;
 
@@ -54,37 +54,28 @@
     SystemCallFilter = ["@system-service" "~@privileged @resources"];
   };
 
-  raplExporter =
-    pkgs.runCommandLocal "hostmetrics-rapl" {
-      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-      meta.mainProgram = "hostmetrics-rapl";
-    } ''
+  mkRustTool = name: src: extraEnv:
+    pkgs.runCommandLocal name (
+      {
+        nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+        meta.mainProgram = name;
+      }
+      // extraEnv
+    ) ''
       mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/hostmetrics-rapl" ${./rapl.rs}
+      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/${name}" ${src}
     '';
 
-  perfScript = pkgs.writeShellApplication {
-    name = "stella-metrics-perf";
-    runtimeInputs = [pkgs.coreutils pkgs.gawk pkgs.perf];
-    text = ''
-      ev=""
-      for d in /sys/bus/event_source/devices/*; do
-        for e in "$d"/events/*-busy "$d"/events/data_read "$d"/events/data_write; do
-          [ -e "$e" ] || continue
-          ev="$ev,$(basename "$d")/$(basename "$e")/"
-        done
-      done
-      ev="$ev,instructions,cycles"
-      perf stat -a -x, -I 5000 -e "''${ev#,}" -- sleep infinity 2>&1 >/dev/null | awk -f ${./perf.awk}
-    '';
+  raplExporter = mkRustTool "hostmetrics-rapl" ./rapl.rs {};
+
+  perfExporter = mkRustTool "stella-metrics-perf" ./perf.rs {
+    PERF_BIN = getExe pkgs.perf;
+    SLEEP_BIN = getExe' pkgs.coreutils "sleep";
   };
 
-  cpuScript = pkgs.writeShellApplication {
-    name = "hostmetrics-cpu";
-    runtimeInputs = [pkgs.coreutils pkgs.gawk config.boot.kernelPackages.turbostat];
-    text = ''
-      stdbuf -oL turbostat --quiet --Summary --interval 5 | awk -f ${./turbostat.awk}
-    '';
+  cpuExporter = mkRustTool "hostmetrics-cpu" ./turbostat.rs {
+    STDBUF_BIN = getExe' pkgs.coreutils "stdbuf";
+    TURBOSTAT_BIN = getExe config.boot.kernelPackages.turbostat;
   };
 
   nvmeScript = pkgs.writeShellApplication {
@@ -145,7 +136,7 @@ in {
               SystemCallFilter = perfSyscallFilter;
               MemoryMax = "64M";
               TasksMax = 16;
-              ExecStart = getExe perfScript;
+              ExecStart = getExe perfExporter;
             };
         };
 
@@ -170,7 +161,7 @@ in {
               SystemCallFilter = perfSyscallFilter;
               MemoryMax = "64M";
               TasksMax = 16;
-              ExecStart = getExe cpuScript;
+              ExecStart = getExe cpuExporter;
             };
         };
 

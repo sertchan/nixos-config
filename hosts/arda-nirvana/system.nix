@@ -22,8 +22,10 @@
     ProtectSystem = "strict";
     ReadWritePaths = ["/run/stella-metrics"];
     ProtectHome = true;
+    PrivateIPC = true;
     PrivateTmp = true;
     PrivateNetwork = true;
+    RemoveIPC = true;
     RestrictAddressFamilies = "none";
     ProtectHostname = true;
     ProtectClock = true;
@@ -239,7 +241,10 @@ in {
               text = ''
                 out=/run/hostmetrics-cpu
                 while :; do
-                  turbostat --quiet --Summary --interval 5 --num_iterations 1 --out "$out/turbostat.tmp" || sleep 5
+                  if ! turbostat --quiet --Summary --interval 5 --num_iterations 1 --out "$out/turbostat.tmp"; then
+                    sleep 5
+                    continue
+                  fi
                   echo "at $(date +%s)" >> "$out/turbostat.tmp"
                   mv "$out/turbostat.tmp" "$out/turbostat"
                   awk -F'\t' -f ${turbostatProm} "$out/turbostat" > /run/stella-metrics/cpu.prom.tmp

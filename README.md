@@ -46,12 +46,12 @@ Home Manager runs as a NixOS module, so system and my user environment come out 
 
 | Path | Role |
 | --- | --- |
-| [`flake.nix`](flake.nix) | Declares inputs and delegates to [`nix/`](nix) |
-| [`nix/flake/`](nix/flake) | Checks, formatter, Rust builder, dev shell and git hooks |
-| [`nix/hosts/`](nix/hosts) | Machine registry and host facts (`arda-nirvana`) |
-| [`nix/modules/`](nix/modules) | NixOS modules ([index](nix/modules/README.md)) |
-| [`nix/homes/`](nix/homes) | Home Manager trees per user ([index](nix/homes/seyhan/README.md)) |
-| [`rust/`](rust) | Edition 2024 Rust helpers and repo tools (`lib`, `desktop`, `networking`, `signed-upgrade`, `stella`, `repo`) |
+| [flake.nix](flake.nix) | Declares inputs and delegates to [nix/](nix) |
+| [nix/flake/](nix/flake) | Checks, formatter, Rust builder, dev shell and git hooks ([index](nix/flake/README.md)) |
+| [nix/hosts/](nix/hosts) | Machine registry and host facts ([index](nix/hosts/README.md)) |
+| [nix/modules/](nix/modules) | NixOS modules ([index](nix/modules/README.md)) |
+| [nix/homes/](nix/homes) | Home Manager trees per user ([index](nix/homes/seyhan/README.md)) |
+| [rust/](rust) | Edition 2024 Rust helpers and repo tools ([index](rust/README.md)) |
 
 ## License
 

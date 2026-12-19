@@ -7,4 +7,4 @@
 ./zapret             # networkmanager hook, per-network folder picker and old entry cleanup
 ```
 
-called by the units under `nix/modules/services/networking`
+called by the units under nix/modules/services/networking

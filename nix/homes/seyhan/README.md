@@ -7,4 +7,4 @@
 ./packages # packages that are managed by home-manager
 ```
 
-`homes/` only has `default.nix` and this tree, so the index is here instead of the parent dir
+homes/ only has default.nix and this tree, so the index is here instead of the parent dir

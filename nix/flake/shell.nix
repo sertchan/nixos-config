@@ -23,20 +23,9 @@ in
       prePush
     ];
     shellHook = ''
-      gitDir=$(git rev-parse --git-dir 2>/dev/null || true)
-      if [ -n "$gitDir" ]; then
-        mkdir -p "$gitDir/hooks"
-        for pair in \
-          "pre-commit:${getExe preCommit}" \
-          "commit-msg:${getExe commitMsg}" \
-          "pre-push:${getExe prePush}"; do
-          name=''${pair%%:*}
-          target=''${pair#*:}
-          if [ "$(readlink "$gitDir/hooks/$name" 2>/dev/null)" != "$target" ]; then
-            ln -sf "$target" "$gitDir/hooks/$name"
-            echo "installed $name hook -> $target"
-          fi
-        done
-      fi
+      ${getExe lint} install-hooks \
+        "pre-commit=${getExe preCommit}" \
+        "commit-msg=${getExe commitMsg}" \
+        "pre-push=${getExe prePush}"
     '';
   }

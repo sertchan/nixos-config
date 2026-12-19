@@ -54,6 +54,13 @@ impl Json {
         }
     }
 
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            Json::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Json::Str(s) => Some(s.as_str()),
@@ -86,6 +93,25 @@ impl Json {
         match self {
             Json::Number(raw) => raw.parse::<i64>().ok(),
             _ => None,
+        }
+    }
+
+    pub fn equals(&self, other: &Json) -> bool {
+        match (self, other) {
+            (Json::Null, Json::Null) => true,
+            (Json::Bool(a), Json::Bool(b)) => a == b,
+            (Json::Number(a), Json::Number(b)) | (Json::Str(a), Json::Str(b)) => a == b,
+            (Json::Array(a), Json::Array(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.equals(y))
+            }
+            (Json::Object(a), Json::Object(b)) => {
+                a.len() == b.len()
+                    && a.iter()
+                        .all(|(k, v)| b.iter().any(|(bk, bv)| bk == k && v.equals(bv)))
+                    && b.iter()
+                        .all(|(k, v)| a.iter().any(|(ak, av)| ak == k && v.equals(av)))
+            }
+            _ => false,
         }
     }
 
@@ -374,6 +400,19 @@ mod tests {
         assert_eq!(
             out,
             r#"{"s":"ok","n":-42,"f":1.5e-2,"b":[true,false,null]}"#
+        );
+    }
+
+    #[test]
+    fn compares_json_ignoring_object_key_order() {
+        let a = parse(br#"{"a":1,"b":{"x":true,"y":[1,2]}}"#).unwrap();
+        let b = parse(br#"{"b":{"y":[1,2],"x":true},"a":1}"#).unwrap();
+        let c = parse(br#"{"b":{"y":[2,1],"x":true},"a":1}"#).unwrap();
+        assert!(a.equals(&b));
+        assert!(!a.equals(&c));
+        assert_eq!(
+            a.get("b").and_then(|v| v.get("x")).and_then(Json::as_bool),
+            Some(true)
         );
     }
 

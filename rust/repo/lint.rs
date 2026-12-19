@@ -4,6 +4,7 @@ use nixos_json::{Json, parse as parse_json};
 use std::env;
 use std::fs;
 use std::io::{self, Read};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -11,6 +12,14 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 const GIT_BIN: &str = match option_env!("GIT_BIN") {
     Some(v) => v,
     None => "git",
+};
+const RUSTFMT_BIN: &str = match option_env!("RUSTFMT_BIN") {
+    Some(v) => v,
+    None => "rustfmt",
+};
+const CLIPPY_BIN: &str = match option_env!("CLIPPY_BIN") {
+    Some(v) => v,
+    None => "clippy-driver",
 };
 
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
@@ -49,6 +58,7 @@ const WHY_MERGE: &str = "History stays linear so bisecting and rollback stay exa
 const WHY_SIGNED: &str =
     "Every commit is GPG signed because signed-upgrade verifies the author's key.";
 const WHY_EMPTY: &str = "Empty commits add noise without changing the system.";
+const WHY_INVENTORY: &str = "Every Rust source file must be listed in nix/flake/checks.nix so clippy checks the whole tree.";
 
 struct Finding {
     rule: &'static str,
@@ -842,11 +852,331 @@ fn run_outdated(dir: &Path, grace_days: i64, started: Instant) -> ExitCode {
     )
 }
 
+fn install_hooks_in_dir(hooks_dir: &Path, pairs: &[(&str, &str)]) -> Result<(), String> {
+    fs::create_dir_all(hooks_dir)
+        .map_err(|err| format!("failed to create {}: {err}", hooks_dir.display()))?;
+    for &(name, target) in pairs {
+        let link_path = hooks_dir.join(name);
+        if fs::read_link(&link_path).ok().as_deref() == Some(Path::new(target)) {
+            continue;
+        }
+        if fs::symlink_metadata(&link_path).is_ok() {
+            fs::remove_file(&link_path)
+                .map_err(|err| format!("failed to replace {}: {err}", link_path.display()))?;
+        }
+        symlink(target, &link_path)
+            .map_err(|err| format!("failed to link {}: {err}", link_path.display()))?;
+        println!("installed {name} hook -> {target}");
+    }
+    Ok(())
+}
+
+fn run_install_hooks(specs: &[String]) -> ExitCode {
+    let Ok(git_dir_raw) = git_output(&["rev-parse", "--git-dir"]) else {
+        return ExitCode::SUCCESS;
+    };
+    let git_dir = git_dir_raw.trim();
+    if git_dir.is_empty() {
+        return ExitCode::SUCCESS;
+    }
+
+    let mut pairs = Vec::with_capacity(specs.len());
+    for spec in specs {
+        let Some((name, target)) = spec.split_once('=') else {
+            eprintln!("nixos-lint: expected <name>=<target>, found '{spec}'");
+            return ExitCode::from(2);
+        };
+        if name.is_empty() || target.is_empty() {
+            eprintln!("nixos-lint: expected non-empty <name>=<target>, found '{spec}'");
+            return ExitCode::from(2);
+        }
+        pairs.push((name, target));
+    }
+
+    let hooks_dir = Path::new(git_dir).join("hooks");
+    match install_hooks_in_dir(&hooks_dir, &pairs) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("nixos-lint: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn collect_rs_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
+    let entries =
+        fs::read_dir(dir).map_err(|err| format!("failed to read {}: {err}", dir.display()))?;
+    for entry in entries {
+        let path = entry
+            .map_err(|err| format!("failed to inspect {}: {err}", dir.display()))?
+            .path();
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|err| format!("failed to stat {}: {err}", path.display()))?;
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_dir() {
+            collect_rs_files(root, &path, out)?;
+        } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .into_owned();
+            out.push(rel);
+        }
+    }
+    Ok(())
+}
+
+fn diff_rust_inventory(actual: &[String], expected: &[String]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for path in actual {
+        if !expected.iter().any(|item| item == path) {
+            findings.push(Finding {
+                rule: "rust-inventory",
+                at: format!("rust/{path}"),
+                found: "unlisted Rust source file".to_owned(),
+                expected: "listed in nix/flake/checks.nix".to_owned(),
+                why: WHY_INVENTORY,
+                fix: "Add this path to jsonBinSources or plainBinSources in nix/flake/checks.nix."
+                    .to_owned(),
+            });
+        }
+    }
+    for path in expected {
+        if !actual.iter().any(|item| item == path) {
+            findings.push(Finding {
+                rule: "rust-inventory",
+                at: format!("rust/{path}"),
+                found: "listed in nix/flake/checks.nix but missing on disk".to_owned(),
+                expected: "an existing Rust source file".to_owned(),
+                why: WHY_INVENTORY,
+                fix: "Remove the stale entry from nix/flake/checks.nix.".to_owned(),
+            });
+        }
+    }
+    findings
+}
+
+fn run_rust_fmt(rust_dir: &Path, edition: &str, started: Instant) -> ExitCode {
+    let mut files = Vec::new();
+    if let Err(err) = collect_rs_files(rust_dir, rust_dir, &mut files) {
+        eprintln!("nixos-lint: {err}");
+        return ExitCode::from(2);
+    }
+    files.sort();
+    if files.is_empty() {
+        eprintln!(
+            "nixos-lint: no Rust files found under {}",
+            rust_dir.display()
+        );
+        return ExitCode::from(2);
+    }
+
+    let mut cmd = Command::new(RUSTFMT_BIN);
+    cmd.args(["--edition", edition, "--check"]);
+    for rel in &files {
+        cmd.arg(rust_dir.join(rel));
+    }
+
+    match cmd.status() {
+        Ok(status) if status.success() => {
+            let secs = started.elapsed().as_secs_f64();
+            println!("rust-fmt: ok, {} files in {secs:.2} s", files.len());
+            ExitCode::SUCCESS
+        }
+        Ok(_) => ExitCode::FAILURE,
+        Err(err) => {
+            eprintln!("nixos-lint: failed to run {RUSTFMT_BIN}: {err}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn json_string_list(obj: &Json, key: &str) -> Result<Vec<String>, String> {
+    let Some(items) = obj.get(key).and_then(Json::as_array) else {
+        return Err(format!("clippy manifest missing array '{key}'"));
+    };
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        let Some(s) = item.as_str() else {
+            return Err(format!("clippy manifest '{key}' contains non-string entry"));
+        };
+        out.push(s.to_owned());
+    }
+    Ok(out)
+}
+
+fn json_string(obj: &Json, key: &str) -> Result<String, String> {
+    obj.get(key)
+        .and_then(Json::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| format!("clippy manifest missing string '{key}'"))
+}
+
+fn run_clippy_driver(args: &[String]) -> Result<(), String> {
+    let status = Command::new(CLIPPY_BIN)
+        .args(args)
+        .status()
+        .map_err(|err| format!("failed to run {CLIPPY_BIN}: {err}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("clippy-driver exited with {status}"))
+    }
+}
+
+fn run_rust_clippy(rust_dir: &Path, manifest_path: &Path, started: Instant) -> ExitCode {
+    let raw = match fs::read(manifest_path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            eprintln!(
+                "nixos-lint: failed to read {}: {err}",
+                manifest_path.display()
+            );
+            return ExitCode::from(2);
+        }
+    };
+    let Some(manifest) = parse_json(&raw) else {
+        eprintln!("nixos-lint: invalid JSON in {}", manifest_path.display());
+        return ExitCode::from(2);
+    };
+
+    let parsed = (|| -> Result<_, String> {
+        Ok((
+            json_string(&manifest, "edition")?,
+            json_string_list(&manifest, "cfgFlags")?,
+            json_string_list(&manifest, "clippyFlags")?,
+            json_string(&manifest, "jsonLib")?,
+            json_string(&manifest, "libSrc")?,
+            json_string_list(&manifest, "jsonBins")?,
+            json_string_list(&manifest, "plainBins")?,
+            json_string_list(&manifest, "harnessJsonBins")?,
+            json_string_list(&manifest, "harnessPlainBins")?,
+        ))
+    })();
+
+    let (
+        edition,
+        cfg_flags,
+        clippy_flags,
+        json_lib,
+        lib_src,
+        json_bins,
+        plain_bins,
+        harness_json_bins,
+        harness_plain_bins,
+    ) = match parsed {
+        Ok(v) => v,
+        Err(err) => {
+            eprintln!("nixos-lint: {err}");
+            return ExitCode::from(2);
+        }
+    };
+
+    let mut actual = Vec::new();
+    if let Err(err) = collect_rs_files(rust_dir, rust_dir, &mut actual) {
+        eprintln!("nixos-lint: {err}");
+        return ExitCode::from(2);
+    }
+    actual.sort();
+
+    let mut expected = Vec::with_capacity(1 + json_bins.len() + plain_bins.len());
+    expected.push(lib_src.clone());
+    expected.extend(json_bins.iter().cloned());
+    expected.extend(plain_bins.iter().cloned());
+    expected.sort();
+
+    let inventory_findings = diff_rust_inventory(&actual, &expected);
+    if !inventory_findings.is_empty() {
+        return emit_outcome(
+            "rust-clippy",
+            &format!("{} Rust files", actual.len()),
+            &inventory_findings,
+            started,
+        );
+    }
+
+    let mut common = vec![
+        "--emit=metadata".to_owned(),
+        "--edition".to_owned(),
+        edition,
+    ];
+    common.extend(cfg_flags);
+    common.extend(clippy_flags);
+
+    let extern_arg = format!("nixos_json={json_lib}");
+    let run_target = |crate_type: &str,
+                      src: &str,
+                      use_json: bool,
+                      harness: bool,
+                      out_name: &str|
+     -> Result<(), String> {
+        let mut args = vec!["--crate-type".to_owned(), crate_type.to_owned()];
+        args.extend(common.iter().cloned());
+        if use_json {
+            args.push("--extern".to_owned());
+            args.push(extern_arg.clone());
+        }
+        if harness {
+            args.push("--cfg".to_owned());
+            args.push("harness".to_owned());
+        }
+        args.push("-o".to_owned());
+        args.push(out_name.to_owned());
+        args.push(rust_dir.join(src).to_string_lossy().into_owned());
+        run_clippy_driver(&args)
+    };
+
+    let mut targets = 0usize;
+    if let Err(err) = run_target("rlib", &lib_src, false, false, "json.rmeta") {
+        eprintln!("nixos-lint: {err}");
+        return ExitCode::FAILURE;
+    }
+    targets += 1;
+
+    for src in &json_bins {
+        if let Err(err) = run_target("bin", src, true, false, "out.rmeta") {
+            eprintln!("nixos-lint: {err}");
+            return ExitCode::FAILURE;
+        }
+        targets += 1;
+    }
+    for src in &harness_json_bins {
+        if let Err(err) = run_target("bin", src, true, true, "out.rmeta") {
+            eprintln!("nixos-lint: {err}");
+            return ExitCode::FAILURE;
+        }
+        targets += 1;
+    }
+    for src in &plain_bins {
+        if let Err(err) = run_target("bin", src, false, false, "out.rmeta") {
+            eprintln!("nixos-lint: {err}");
+            return ExitCode::FAILURE;
+        }
+        targets += 1;
+    }
+    for src in &harness_plain_bins {
+        if let Err(err) = run_target("bin", src, false, true, "out.rmeta") {
+            eprintln!("nixos-lint: {err}");
+            return ExitCode::FAILURE;
+        }
+        targets += 1;
+    }
+
+    let secs = started.elapsed().as_secs_f64();
+    println!("rust-clippy: ok, {targets} targets in {secs:.2} s");
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     let started = Instant::now();
     let args: Vec<String> = env::args().collect();
     let Some(cmd) = args.get(1).map(String::as_str) else {
-        eprintln!("usage: nixos-lint <sources|commit-msg|commits|pre-push|outdated> [args]");
+        eprintln!(
+            "usage: nixos-lint <sources|commit-msg|commits|pre-push|outdated|install-hooks|rust-fmt|rust-clippy> [args]"
+        );
         return ExitCode::from(2);
     };
 
@@ -917,6 +1247,21 @@ fn main() -> ExitCode {
                 idx += 1;
             }
             run_outdated(&dir, grace_days, started)
+        }
+        "install-hooks" => run_install_hooks(&args[2..]),
+        "rust-fmt" => {
+            let (Some(dir), Some(edition)) = (args.get(2), args.get(3)) else {
+                eprintln!("usage: nixos-lint rust-fmt <rust-dir> <edition>");
+                return ExitCode::from(2);
+            };
+            run_rust_fmt(Path::new(dir), edition, started)
+        }
+        "rust-clippy" => {
+            let (Some(dir), Some(manifest)) = (args.get(2), args.get(3)) else {
+                eprintln!("usage: nixos-lint rust-clippy <rust-dir> <manifest.json>");
+                return ExitCode::from(2);
+            };
+            run_rust_clippy(Path::new(dir), Path::new(manifest), started)
         }
         other => {
             eprintln!("nixos-lint: unknown command '{other}'");
@@ -1000,5 +1345,43 @@ mod tests {
             ["work-in-progress"]
         );
         assert_eq!(rules("unknown/scope: add check"), ["scope-syntax"]);
+    }
+
+    #[test]
+    fn installs_and_updates_git_hook_symlinks() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = env::temp_dir().join(format!("nixos-lint-hooks-{}-{nanos}", std::process::id()));
+        let hooks = dir.join("hooks");
+
+        install_hooks_in_dir(&hooks, &[("pre-commit", "/bin/a"), ("pre-push", "/bin/b")]).unwrap();
+        assert_eq!(
+            fs::read_link(hooks.join("pre-commit")).unwrap(),
+            Path::new("/bin/a")
+        );
+        assert_eq!(
+            fs::read_link(hooks.join("pre-push")).unwrap(),
+            Path::new("/bin/b")
+        );
+
+        install_hooks_in_dir(&hooks, &[("pre-commit", "/bin/c")]).unwrap();
+        assert_eq!(
+            fs::read_link(hooks.join("pre-commit")).unwrap(),
+            Path::new("/bin/c")
+        );
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn detects_rust_inventory_drift() {
+        let actual = vec!["a.rs".to_owned(), "b.rs".to_owned()];
+        let expected = vec!["a.rs".to_owned(), "c.rs".to_owned()];
+        let findings = diff_rust_inventory(&actual, &expected);
+        assert_eq!(findings.len(), 2);
+        assert!(findings.iter().all(|f| f.rule == "rust-inventory"));
+        assert!(diff_rust_inventory(&actual, &actual).is_empty());
     }
 }

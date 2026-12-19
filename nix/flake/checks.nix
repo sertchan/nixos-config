@@ -7,12 +7,13 @@
   inherit (pkgs.lib.attrsets) mapAttrsToList mergeAttrsList optionalAttrs;
   inherit (pkgs.lib.lists) optionals;
   inherit (pkgs.lib.meta) getExe;
-  inherit (pkgs.lib.strings) concatLines escapeShellArgs;
+  inherit (pkgs.lib.strings) concatLines;
 
   inherit (inputs) self;
 
   lintBin = (import ./hooks.nix {inherit pkgs rust;}).lint;
   jsonLib = rust.mkJsonLib pkgs;
+  json = pkgs.formats.json {};
 
   mkCheck = name: nativeBuildInputs: script:
     pkgs.runCommand "check-${name}" {inherit nativeBuildInputs;} ''
@@ -31,23 +32,9 @@
       useJson = true;
     };
 
-  clippyCommon = escapeShellArgs (
-    [
-      "--emit=metadata"
-      "--edition"
-      rust.edition
-    ]
-    ++ rust.cfgFlags
-    ++ rust.clippyFlags
-  );
-
-  clippyJson = escapeShellArgs [
-    "--extern"
-    "nixos_json=${jsonLib}/lib/libnixos_json.rlib"
-  ];
-
   jsonBinSources = [
     "networking/pihole/lists.rs"
+    "networking/reality-proxy/harness.rs"
     "networking/reality-proxy/reality-link.rs"
     "repo/lint.rs"
     "stella/nvme.rs"
@@ -74,7 +61,15 @@
     "stella/turbostat.rs"
   ];
 
-  allClippySources = ["lib/json.rs"] ++ jsonBinSources ++ plainBinSources;
+  clippyManifest = json.generate "rust-clippy-manifest.json" {
+    inherit (rust) edition cfgFlags clippyFlags;
+    jsonLib = "${jsonLib}/lib/libnixos_json.rlib";
+    libSrc = "lib/json.rs";
+    jsonBins = jsonBinSources;
+    plainBins = plainBinSources;
+    harnessJsonBins = ["networking/reality-proxy/reality-link.rs"];
+    harnessPlainBins = ["signed-upgrade/upgrade.rs"];
+  };
 
   hostWarnings = name: nixos: let
     cfg = nixos.config;
@@ -164,19 +159,8 @@ in
   {
     formatting = mkCheck "formatting" [pkgs.alejandra] "alejandra --check ${self}";
     lua-formatting = mkCheck "lua-formatting" [pkgs.stylua] "stylua --check ${self}";
-    rust-formatting = mkCheck "rust-formatting" [pkgs.findutils pkgs.rustfmt] ''
-      find ${self}/rust -name '*.rs' -exec rustfmt --edition ${rust.edition} --check {} +
-    '';
-    rust-clippy = mkCheck "rust-clippy" [pkgs.clippy pkgs.coreutils pkgs.diffutils pkgs.findutils pkgs.gcc pkgs.rustc] ''
-      (cd ${self}/rust && find . -name '*.rs' | sed 's|^\./||' | sort) > actual.list
-      sort ${pkgs.writeText "expected-rust-files" (concatLines allClippySources)} > expected.list
-      diff -u expected.list actual.list
-      clippy-driver --crate-type rlib ${clippyCommon} -o json.rmeta ${self}/rust/lib/json.rs
-      ${concatLines (map (p: "clippy-driver --crate-type bin ${clippyCommon} ${clippyJson} -o out.rmeta ${self}/rust/${p}") jsonBinSources)}
-      clippy-driver --crate-type bin ${clippyCommon} ${clippyJson} --cfg harness -o out.rmeta ${self}/rust/networking/reality-proxy/reality-link.rs
-      ${concatLines (map (p: "clippy-driver --crate-type bin ${clippyCommon} -o out.rmeta ${self}/rust/${p}") plainBinSources)}
-      clippy-driver --crate-type bin ${clippyCommon} --cfg harness -o out.rmeta ${self}/rust/signed-upgrade/upgrade.rs
-    '';
+    rust-formatting = mkCheck "rust-formatting" [pkgs.rustfmt] "${getExe lintBin} rust-fmt ${self}/rust ${rust.edition}";
+    rust-clippy = mkCheck "rust-clippy" [pkgs.clippy pkgs.gcc pkgs.rustc] "${getExe lintBin} rust-clippy ${self}/rust ${clippyManifest}";
     nixos-json = mkRustTest "nixos-json" "lib/json.rs";
     nixos-lint = mkJsonRustTest "nixos-lint" "repo/lint.rs";
     stella-nvme = mkJsonRustTest "stella-nvme" "stella/nvme.rs";
@@ -185,6 +169,7 @@ in
     stella-turbostat = mkRustTest "stella-turbostat" "stella/turbostat.rs";
     pihole-gravity = mkRustTest "pihole-gravity" "networking/pihole/gravity.rs";
     pihole-lists = mkJsonRustTest "pihole-lists" "networking/pihole/lists.rs";
+    reality-harness = mkJsonRustTest "reality-harness" "networking/reality-proxy/harness.rs";
     reality-keys = mkRustTest "reality-keys" "networking/reality-proxy/keys.rs";
     reality-link = mkJsonRustTest "reality-link" "networking/reality-proxy/reality-link.rs";
     signed-upgrade-unit = mkRustTest "signed-upgrade-unit" "signed-upgrade/upgrade.rs";

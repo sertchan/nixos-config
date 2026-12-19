@@ -15,6 +15,12 @@
       touch $out
     '';
 
+  mkRustTest = name: src:
+    mkCheck name [pkgs.gcc pkgs.rustc] ''
+      rustc --test -D warnings --edition 2021 -o ${name}-test ${src}
+      ./${name}-test
+    '';
+
   hostWarnings = name: nixos: let
     cfg = nixos.config;
     hmUsers = (cfg.home-manager or {}).users or {};
@@ -109,10 +115,11 @@ in
     shellcheck = mkCheck "shellcheck" [pkgs.findutils pkgs.shellcheck] ''
       find ${self} -name '*.sh' -exec shellcheck -s bash -e SC2154 {} +
     '';
-    stella-rapl = mkCheck "stella-rapl" [pkgs.gcc pkgs.rustc] ''
-      rustc --test -D warnings --edition 2021 -o rapl-test ${self}/modules/services/stella/rapl.rs
-      ./rapl-test
-    '';
+    stella-rapl = mkRustTest "stella-rapl" "${self}/modules/services/stella/rapl.rs";
+    stella-perf = mkRustTest "stella-perf" "${self}/modules/services/stella/perf.rs";
+    stella-turbostat = mkRustTest "stella-turbostat" "${self}/modules/services/stella/turbostat.rs";
+    reality-serve = mkRustTest "reality-serve" "${self}/modules/services/networking/reality-proxy/serve.rs";
+    zapret-cleanup = mkRustTest "zapret-cleanup" "${self}/modules/services/networking/zapret/cleanup.rs";
     lint = mkCheck "lint" [pkgs.statix] "statix check ${self}";
     dead-code = mkCheck "dead-code" [pkgs.deadnix] "deadnix --fail ${self}";
     no-comments = mkCheck "no-comments" [pkgs.gnugrep] ''

@@ -7,6 +7,13 @@
   smallQueueBytes = 256 * 1024;
 in {
   networking = {
+    getaddrinfo.precedence = {
+      "::ffff:0:0/96" = 100;
+      "::1/128" = 50;
+      "::/0" = 40;
+      "2002::/16" = 30;
+      "::/96" = 20;
+    };
     nftables.enable = mkDefault true;
     networkmanager = {
       enable = true;

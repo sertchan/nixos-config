@@ -39,17 +39,17 @@
   deviceHost = name: replaceStrings [" " "."] ["-" "-"] (toLower name);
   deviceTag = index: "device-${toString index}";
 
-  camouflagesOf = users: sort (a: b: a < b) (unique (map (user: user.camouflage) (attrValues users)));
+  snisOf = users: sort (a: b: a < b) (unique (map (user: user.sni) (attrValues users)));
 
   realityInbounds = users: let
-    camouflages = camouflagesOf users;
-    fronted = length camouflages > 1;
+    snis = snisOf users;
+    fronted = length snis > 1;
   in {
     inherit fronted;
     list =
-      imap0 (index: camouflage: {
-        inherit camouflage;
-        tag = "reality-${camouflage}";
+      imap0 (index: sni: {
+        inherit sni;
+        tag = "reality-${sni}";
         listen =
           if fronted
           then loopback
@@ -59,7 +59,7 @@
           then firstInnerPort + index
           else servicePort;
       })
-      camouflages;
+      snis;
   };
 
   toInner = inner: {
@@ -89,11 +89,11 @@
       ++ map (inner:
         {
           inbound = ["front"];
-          domain = [inner.camouflage];
+          domain = [inner.sni];
         }
         // toInner inner)
       inners
-      ++ [({inbound = ["front"];} // toInner (head (filter (inner: inner.camouflage == cfg.probeCamouflage) inners)))];
+      ++ [({inbound = ["front"];} // toInner (head (filter (inner: inner.sni == cfg.defaultSni) inners)))];
   in {
     log = {
       level = "warn";
@@ -167,20 +167,20 @@
             inherit name;
             uuid._secret = "${secrets}/users/${name}";
           })
-          (filterAttrs (_: user: user.camouflage == inner.camouflage) users);
+          (filterAttrs (_: user: user.sni == inner.sni) users);
         tls = {
           enabled = true;
-          server_name = inner.camouflage;
+          server_name = inner.sni;
           reality = {
             enabled = true;
             handshake =
-              if cfg.website.enable && inner.camouflage == cfg.endpoint
+              if cfg.website.enable && inner.sni == cfg.endpoint
               then {
                 server = loopback;
                 server_port = cfg.website.port;
               }
               else {
-                server = inner.camouflage;
+                server = inner.sni;
                 server_port = 443;
                 domain_resolver = handshakeResolverTag;
               };
@@ -250,7 +250,7 @@
   };
 
   mkClientProfile = {
-    camouflage,
+    sni,
     fingerprint,
   }: {
     log.level = "warn";
@@ -319,7 +319,7 @@
         domain_resolver = "bootstrap";
         tls = {
           enabled = true;
-          server_name = camouflage;
+          server_name = sni;
           utls = {
             enabled = true;
             inherit fingerprint;

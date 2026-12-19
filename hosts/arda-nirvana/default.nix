@@ -1,14 +1,10 @@
 {config, ...}: let
   loopback = "127.0.0.1";
-  endpoint = "seyhan.mooo.com";
   user = "seyhan";
 
   inherit (config.modules.services) pihole;
 
-  t3Client = {
-    allowT3Code = true;
-    camouflage = endpoint;
-  };
+  t3Client.allowT3Code = true;
 in {
   imports = [
     ./system.nix
@@ -66,9 +62,8 @@ in {
       };
       realityProxy = {
         enable = true;
-        inherit endpoint;
+        endpoint = "seyhan.mooo.com";
         website.enable = true;
-        probeCamouflage = endpoint;
         clientResolver = {
           address = loopback;
           inherit (pihole) port;

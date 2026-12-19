@@ -14,7 +14,7 @@
 
   profiles = (pkgs.formats.json {}).generate "reality-clients.json" (mapAttrs (_: user:
       shared.mkClientProfile {
-        inherit (user) camouflage fingerprint;
+        inherit (user) sni fingerprint;
       })
     cfg.users);
 

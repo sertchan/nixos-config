@@ -6,7 +6,7 @@
   inherit (builtins) attrNames attrValues listToAttrs match;
   inherit (lib.attrsets) nameValuePair;
   inherit (lib.lists) all any imap0;
-  inherit (lib.modules) mkForce mkIf mkRemovedOptionModule;
+  inherit (lib.modules) mkForce mkIf mkRemovedOptionModule mkRenamedOptionModule;
   inherit (lib.options) literalExpression mkEnableOption mkOption;
   inherit (lib.types) attrsOf bool enum listOf nullOr port str submodule;
 
@@ -29,8 +29,9 @@ in {
     '')
     (mkRemovedOptionModule ["modules" "services" "realityProxy" "camouflage"] ''
       Moved to each client, because devices imitate different sites. Set
-      modules.services.realityProxy.users.<name>.camouflage instead
+      modules.services.realityProxy.users.<name>.sni instead
     '')
+    (mkRenamedOptionModule ["modules" "services" "realityProxy" "probeCamouflage"] ["modules" "services" "realityProxy" "defaultSni"])
   ];
 
   options.modules.services.realityProxy = {
@@ -48,16 +49,19 @@ in {
       '';
     };
 
-    probeCamouflage = mkOption {
+    defaultSni = mkOption {
       type = str;
-      default = "www.google.com";
+      default =
+        if cfg.website.enable
+        then cfg.endpoint
+        else "www.google.com";
+      defaultText = literalExpression ''if config.modules.services.realityProxy.website.enable then config.modules.services.realityProxy.endpoint else "www.google.com"'';
       example = "www.apple.com";
       description = ''
-        Site that receives connections naming no client's camouflage
+        TLS server name (SNI) used as the fallback target for unknown probes and the default for clients
 
-        A probe that sends an unknown server name, or none, is handed to this
-        site and sees its real certificate. It must be the camouflage of at
-        least one client
+        A probe that sends an unknown server name, or none, is forwarded to this
+        site and sees its real certificate. It must match the sni of at least one client
       '';
     };
 
@@ -164,6 +168,10 @@ in {
 
     users = mkOption {
       type = attrsOf (submodule {
+        imports = [
+          (mkRenamedOptionModule ["camouflage"] ["sni"])
+        ];
+
         options = {
           allowT3Code = mkOption {
             type = bool;
@@ -171,15 +179,16 @@ in {
             description = "Allow this client to reach the local T3 Code server over TCP through the tunnel";
           };
 
-          camouflage = mkOption {
+          sni = mkOption {
             type = str;
-            default = "www.google.com";
+            default = cfg.defaultSni;
+            defaultText = literalExpression "config.modules.services.realityProxy.defaultSni";
             example = "www.apple.com";
             description = ''
-              Site whose TLS 1.3 handshake this client borrows
+              TLS server name (SNI) whose TLS 1.3 handshake this client borrows
 
               It must speak TLS 1.3 with X25519 and stay reachable without DPI
-              bypass. A probe that names this site is handed to it and sees its
+              bypass. A probe that names this host is forwarded to it and sees its
               real certificate
             '';
           };
@@ -235,8 +244,8 @@ in {
         message = "modules.services.realityProxy.port is ${toString cfg.port}, the port sing-box itself listens on behind the redirect. Pick another public port";
       }
       {
-        assertion = any (user: user.camouflage == cfg.probeCamouflage) (attrValues cfg.users);
-        message = "modules.services.realityProxy.probeCamouflage is ${cfg.probeCamouflage}, which no client imitates, so probes would have nowhere to go. Set it to the camouflage of a client";
+        assertion = any (user: user.sni == cfg.defaultSni) (attrValues cfg.users);
+        message = "modules.services.realityProxy.defaultSni is ${cfg.defaultSni}, which no client uses, so probes would have nowhere to go. Set it to the sni of a client";
       }
     ];
 

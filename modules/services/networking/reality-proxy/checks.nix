@@ -22,7 +22,7 @@
     then {
       probe = {
         allowT3Code = false;
-        camouflage = cfg.probeCamouflage;
+        sni = cfg.defaultSni;
         fingerprint = "safari";
       };
     }
@@ -37,11 +37,11 @@
     users = mapAttrs (_: user: user // {allowT3Code = false;}) testClients;
   };
   closedRules = json.generate "reality-closed-rules.json" closedSettings.route.rules;
-  clientPermissions = json.generate "reality-client-permissions.json" testClients;
+  clientPermissions = json.generate "reality-client-permissions.json" (mapAttrs (_: user: {inherit (user) allowT3Code;}) testClients);
 
   profiles = json.generate "reality-clients-test.json" (mapAttrs (_: user:
       shared.mkClientProfile {
-        inherit (user) camouflage fingerprint;
+        inherit (user) sni fingerprint;
       })
     testClients);
 

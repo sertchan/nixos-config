@@ -32,7 +32,7 @@ in {
   options.modules.services.realityProxy.website = {
     enable = mkEnableOption ''
       a small site of this machine for modules.services.realityProxy.endpoint, so
-      clients whose camouflage is the endpoint borrow a handshake whose name,
+      clients whose sni is the endpoint borrow a handshake whose name,
       address and certificate agree
 
       nginx serves the site with a certificate from Let's Encrypt on a loopback

@@ -40,7 +40,6 @@ _: {
         format = "[$duration]($style)";
         style = "yellow";
       };
-      memory_usage.symbol = "M: ";
       time = {
         disabled = false;
         style = "bold bright-black";

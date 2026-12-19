@@ -1,8 +1,8 @@
 {pkgs, ...}: {
   home.packages = with pkgs; [
     android-tools
-    bc
     antigravity-cli
+    bc
     claude-code
     codex
     dust

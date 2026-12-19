@@ -10,7 +10,6 @@ _: {
     DisableMasterPasswordCreation = true;
     DisableProfileImport = true;
     DisableProfileRefresh = true;
-    DisablePocket = true;
     DisableSetDesktopBackground = true;
     DisableTelemetry = true;
     DisableFormHistory = true;

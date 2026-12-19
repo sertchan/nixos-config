@@ -1,5 +1,5 @@
 {pkgs, ...}: let
-  breeze = pkgs.kdePackages.breeze;
+  inherit (pkgs.kdePackages) breeze breeze-icons;
 
   qtFont = family: size: "${family},${toString size},-1,5,50,0,0,0,0,0";
   interfaceFont = qtFont "Adwaita Sans" 11;
@@ -37,5 +37,5 @@ in {
 
   xdg.configFile."kdeglobals".source = kdeglobals;
 
-  home.packages = [pkgs.kdePackages.breeze-icons];
+  home.packages = [breeze-icons];
 }

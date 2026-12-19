@@ -22,28 +22,22 @@ if [ -z "$lan" ]; then
   exit 1
 fi
 
-umask 077
-work=$(mktemp -d)
 handle=""
 server=""
 cleanup() {
   [ -n "$server" ] && kill "$server" 2>/dev/null || true
   [ -n "$handle" ] && nft delete rule inet nixos-fw input-allow handle "$handle" 2>/dev/null || true
-  rm -rf "$work"
 }
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap cleanup EXIT
 
-jq --arg name "$name" --rawfile uuid "$dir/users/$name" \
-  --rawfile public_key "$dir/public_key" --rawfile short_id "$dir/short_id" \
-  -f "$fill" "$profiles" >"$work/profile.json"
-
 token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 port=$(shuf -i 45000-59999 -n 1)
 
-PROFILE=$work/profile.json TOKEN=$token SERVED=$work/served \
-  socat -T 10 "TCP-LISTEN:$port,bind=$lan,reuseaddr,fork,max-children=4" "EXEC:$respond" &
+jq --arg name "$name" --rawfile uuid "$dir/users/$name" \
+  --rawfile public_key "$dir/public_key" --rawfile short_id "$dir/short_id" \
+  -f "$fill" "$profiles" | "$serve" "$lan:$port" "$token" "$wait_seconds" &
 server=$!
 sleep 0.2
 if ! kill -0 "$server" 2>/dev/null; then
@@ -64,15 +58,11 @@ printf '%s\n' "$import" | qrencode -t ansiutf8
 echo "Scan the code in the sing-box app and turn Auto Update off before Create"
 echo "The profile is served on $lan:$port for $wait_seconds seconds or until the device fetches it"
 
-for _ in $(seq "$wait_seconds"); do
-  [ -e "$work/served" ] && break
-  sleep 1
-done
-
-if [ -e "$work/served" ]; then
-  sleep 2
+if wait "$server"; then
+  server=""
   echo "profile fetched, closing port $port"
 else
+  server=""
   echo "nothing fetched the profile, closing port $port" >&2
   exit 1
 fi

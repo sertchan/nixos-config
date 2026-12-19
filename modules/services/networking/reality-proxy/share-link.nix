@@ -18,21 +18,24 @@
       })
     cfg.users);
 
-  respond = pkgs.writeShellApplication {
-    name = "reality-profile-response";
-    runtimeInputs = [pkgs.coreutils];
-    text = readFile ./profile-response.sh;
-  };
+  serve =
+    pkgs.runCommandLocal "reality-profile-serve" {
+      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+      meta.mainProgram = "reality-profile-serve";
+    } ''
+      mkdir -p "$out/bin"
+      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/reality-profile-serve" ${./serve.rs}
+    '';
 
   printLink = pkgs.writeShellApplication {
     name = "reality-link";
-    runtimeInputs = with pkgs; [coreutils gawk gnused iproute2 jq nftables qrencode socat];
+    runtimeInputs = with pkgs; [coreutils gawk gnused iproute2 jq nftables qrencode];
     text =
       ''
         dir=${shared.secretDir}
         profiles=${profiles}
         fill=${pkgs.writeText "reality-fill.jq" shared.fillProfile}
-        respond=${getExe respond}
+        serve=${getExe serve}
       ''
       + readFile ./reality-link.sh;
   };

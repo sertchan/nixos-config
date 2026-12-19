@@ -1,7 +1,8 @@
 #![forbid(unsafe_code)]
 
 use std::env;
-use std::process::{self, Command};
+use std::process::{Command, ExitCode};
+use std::time::Instant;
 
 const GIT_BIN: &str = match option_env!("GIT_BIN") {
     Some(v) => v,
@@ -31,6 +32,16 @@ const RUSTFMT_BIN: &str = match option_env!("RUSTFMT_BIN") {
 const STYLUA_BIN: &str = match option_env!("STYLUA_BIN") {
     Some(v) => v,
     None => "stylua",
+};
+
+const LINT_BIN: &str = match option_env!("LINT_BIN") {
+    Some(v) => v,
+    None => "nixos-lint",
+};
+
+const GITLEAKS_BIN: &str = match option_env!("GITLEAKS_BIN") {
+    Some(v) => v,
+    None => "gitleaks",
 };
 
 fn staged_files(patterns: &[&str]) -> Vec<String> {
@@ -64,32 +75,27 @@ fn run_ok(bin: &str, prefix: &[&str], files: &[String]) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-fn main() {
-    let root = Command::new(GIT_BIN)
+fn main() -> ExitCode {
+    let started = Instant::now();
+    let Some(root) = Command::new(GIT_BIN)
         .args(["rev-parse", "--show-toplevel"])
         .output()
         .ok()
         .filter(|out| out.status.success())
         .and_then(|out| String::from_utf8(out.stdout).ok())
         .map(|s| s.trim().to_owned())
-        .unwrap_or_else(|| process::exit(1));
+    else {
+        return ExitCode::FAILURE;
+    };
 
     if env::set_current_dir(&root).is_err() {
-        process::exit(1);
+        return ExitCode::FAILURE;
     }
 
     let nix_files = staged_files(&["*.nix"]);
     let lua_files = staged_files(&["*.lua"]);
     let rs_files = staged_files(&["*.rs"]);
     let legacy_files = staged_files(&["*.sh", "*.c", "*.awk", "*.jq"]);
-
-    if nix_files.is_empty()
-        && lua_files.is_empty()
-        && rs_files.is_empty()
-        && legacy_files.is_empty()
-    {
-        return;
-    }
 
     let mut failed = false;
 
@@ -116,13 +122,31 @@ fn main() {
         failed = true;
     }
 
-    if !rs_files.is_empty() && !run_ok(RUSTFMT_BIN, &["--edition", "2021", "--check"], &rs_files) {
+    if !rs_files.is_empty() && !run_ok(RUSTFMT_BIN, &["--edition", "2024", "--check"], &rs_files) {
         failed = true;
     }
 
+    if !run_ok(LINT_BIN, &["sources", "."], &[]) {
+        failed = true;
+    }
+
+    if !run_ok(
+        GITLEAKS_BIN,
+        &["protect", "--staged", "--no-banner", "--redact"],
+        &[],
+    ) {
+        failed = true;
+    }
+
+    let secs = started.elapsed().as_secs_f64();
     if failed {
-        println!();
-        println!("pre-commit failed. Run 'nix fmt' and fix the reports above, then stage again.");
-        process::exit(1);
+        eprintln!();
+        eprintln!(
+            "pre-commit: failed in {secs:.2} s. Run 'nix fmt' and fix the reports above, then stage again."
+        );
+        ExitCode::FAILURE
+    } else {
+        println!("pre-commit: passed in {secs:.2} s");
+        ExitCode::SUCCESS
     }
 }

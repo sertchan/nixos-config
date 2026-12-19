@@ -4,7 +4,7 @@
   pkgs,
   ...
 }: let
-  inherit (lib.meta) getExe;
+  inherit (lib.meta) getExe getExe';
   inherit (lib.modules) mkForce mkIf;
 
   cfg = config.modules.services.pihole;
@@ -22,28 +22,18 @@
   unboundConfig = "/etc/unbound/unbound.conf";
   cacheDump = "${unbound.stateDir}/cache.dump";
 
-  saveCache = pkgs.writeShellApplication {
-    name = "unbound-cache-save";
-    runtimeInputs = [unbound.package pkgs.coreutils];
-    text = ''
-      tmp=${cacheDump}.new
-      trap 'rm -f "$tmp"' EXIT
-      unbound-control -c ${unboundConfig} dump_cache >"$tmp"
-      if [ -s "$tmp" ]; then
-        mv -Tf "$tmp" ${cacheDump}
-      fi
-    '';
-  };
+  cacheTool =
+    pkgs.runCommandLocal "unbound-cache" {
+      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+      meta.mainProgram = "unbound-cache";
 
-  loadCache = pkgs.writeShellApplication {
-    name = "unbound-cache-load";
-    runtimeInputs = [unbound.package];
-    text = ''
-      if [ -s ${cacheDump} ]; then
-        unbound-control -c ${unboundConfig} load_cache <${cacheDump}
-      fi
+      UNBOUND_CONTROL_BIN = getExe' unbound.package "unbound-control";
+      UNBOUND_CONFIG = unboundConfig;
+      UNBOUND_CACHE_DUMP = cacheDump;
+    } ''
+      mkdir -p "$out/bin"
+      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/unbound-cache" ${./cache.rs}
     '';
-  };
 in {
   config = mkIf cfg.enable {
     services.unbound = {
@@ -91,8 +81,8 @@ in {
     };
 
     systemd.services.unbound.serviceConfig = {
-      ExecStartPost = ["-${getExe loadCache}"];
-      ExecStop = ["-${getExe saveCache}"];
+      ExecStartPost = ["-${getExe cacheTool} load"];
+      ExecStop = ["-${getExe cacheTool} save"];
       AmbientCapabilities = mkForce [""];
       CapabilityBoundingSet = mkForce [""];
       KeyringMode = "private";

@@ -14,6 +14,8 @@
   shared = import ./shared.nix {inherit config lib;};
 
   memoryCeiling = "512M";
+  goMemoryLimit = "384MiB";
+  goGarbagePercent = "200";
   taskCeiling = 512;
   fingerprints = ["chrome" "edge" "firefox" "ios" "safari"];
   clientName = "[A-Za-z0-9]([A-Za-z0-9 ._-]*[A-Za-z0-9])?";
@@ -238,6 +240,10 @@ in {
     systemd.services.sing-box = {
       requires = ["sing-box-reality-keys.service"];
       after = ["sing-box-reality-keys.service"];
+      environment = {
+        GOGC = goGarbagePercent;
+        GOMEMLIMIT = goMemoryLimit;
+      };
       serviceConfig = {
         AmbientCapabilities = mkForce [""];
         CapabilityBoundingSet = mkForce [""];
@@ -248,8 +254,10 @@ in {
         LockPersonality = true;
         MemoryDenyWriteExecute = true;
         MemoryMax = memoryCeiling;
+        Nice = -10;
         NoExecPaths = ["/"];
         NoNewPrivileges = true;
+        OOMScoreAdjust = -500;
         PrivateDevices = true;
         PrivateIPC = true;
         PrivateTmp = true;

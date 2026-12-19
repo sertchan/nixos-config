@@ -22,7 +22,11 @@
   fakeIPv6 = "fc00::/18";
   quicPort = 443;
   muxLinks = 4;
-  muxStreamsBeforeNewLink = 4;
+  muxStreamsBeforeNewLink = 2;
+  keepAliveIdle = "45s";
+  keepAliveInterval = "15s";
+  dnsSniffTimeout = "50ms";
+  addressStrategy = "prefer_ipv4";
 
   dnsPort = 53;
   httpPort = 80;
@@ -132,6 +136,7 @@
         })
         devices;
       final = "system";
+      strategy = addressStrategy;
       disable_cache = true;
     };
     inbounds =
@@ -141,12 +146,18 @@
           tag = "front";
           listen = anyAddress;
           listen_port = servicePort;
+          tcp_fast_open = true;
+          tcp_keep_alive = keepAliveIdle;
+          tcp_keep_alive_interval = keepAliveInterval;
         }
       ]
       ++ map (inner: {
         type = "vless";
         inherit (inner) tag listen;
         listen_port = inner.port;
+        tcp_fast_open = !reality.fronted;
+        tcp_keep_alive = keepAliveIdle;
+        tcp_keep_alive_interval = keepAliveInterval;
         multiplex = {
           enabled = true;
           padding = true;
@@ -226,6 +237,7 @@
           auth_user = [name];
           action = "resolve";
           server = deviceTag index;
+          strategy = addressStrategy;
         })
         devices
         ++ [
@@ -294,6 +306,9 @@
         server = cfg.endpoint;
         server_port = cfg.port;
         uuid = "";
+        tcp_fast_open = true;
+        tcp_keep_alive = keepAliveIdle;
+        tcp_keep_alive_interval = keepAliveInterval;
         multiplex = {
           enabled = true;
           protocol = "smux";
@@ -329,15 +344,20 @@
 
     route = {
       rules = [
-        {action = "sniff";}
-        {
-          protocol = "dns";
-          action = "hijack-dns";
-        }
         {
           network = "udp";
           port = quicPort;
           action = "reject";
+        }
+        {
+          port = dnsPort;
+          action = "sniff";
+          sniffer = ["dns"];
+          timeout = dnsSniffTimeout;
+        }
+        {
+          protocol = "dns";
+          action = "hijack-dns";
         }
       ];
       final = "proxy";

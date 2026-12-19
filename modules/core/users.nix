@@ -1,8 +1,11 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }: let
+  inherit (lib.lists) optionals;
+
   sys = config.modules.system;
 in {
   users = {
@@ -10,10 +13,9 @@ in {
     users.${sys.mainUser} = {
       isNormalUser = true;
       linger = true;
-      extraGroups = [
-        "wheel"
-        "networkmanager"
-      ];
+      extraGroups =
+        ["wheel"]
+        ++ optionals config.networking.networkmanager.enable ["networkmanager"];
     };
   };
 }

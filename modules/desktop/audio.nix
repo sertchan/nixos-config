@@ -4,13 +4,10 @@
   ...
 }: let
   inherit (lib.modules) mkIf;
-  inherit (lib.options) mkEnableOption;
 
   cfg = config.modules.system.audio;
   dev = config.modules.device;
 in {
-  options.modules.system.audio.enable = mkEnableOption "the pipewire audio stack";
-
   config = mkIf cfg.enable {
     assertions = [
       {

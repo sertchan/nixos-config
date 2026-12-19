@@ -8,6 +8,7 @@
     ./obs
     ./shared.nix
     ./starship
+    ./t3code
     ./zsh
   ];
 }

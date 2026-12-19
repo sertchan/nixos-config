@@ -17,7 +17,7 @@
 
   mkRustTest = name: src:
     mkCheck name [pkgs.gcc pkgs.rustc] ''
-      rustc --test -D warnings --edition 2021 -o ${name}-test ${src}
+      rustc --test -D warnings --edition 2021 --check-cfg 'cfg(harness)' --check-cfg 'cfg(test)' -o ${name}-test ${src}
       ./${name}-test
     '';
 
@@ -118,8 +118,11 @@ in
     stella-rapl = mkRustTest "stella-rapl" "${self}/modules/services/stella/rapl.rs";
     stella-perf = mkRustTest "stella-perf" "${self}/modules/services/stella/perf.rs";
     stella-turbostat = mkRustTest "stella-turbostat" "${self}/modules/services/stella/turbostat.rs";
+    pihole-gravity = mkRustTest "pihole-gravity" "${self}/modules/services/networking/pihole/gravity.rs";
+    pihole-lists = mkRustTest "pihole-lists" "${self}/modules/services/networking/pihole/lists.rs";
     reality-keys = mkRustTest "reality-keys" "${self}/modules/services/networking/reality-proxy/keys.rs";
-    reality-serve = mkRustTest "reality-serve" "${self}/modules/services/networking/reality-proxy/serve.rs";
+    reality-link = mkRustTest "reality-link" "${self}/modules/services/networking/reality-proxy/reality-link.rs";
+    signed-upgrade-unit = mkRustTest "signed-upgrade-unit" "${self}/modules/services/signed-upgrade/upgrade.rs";
     unbound-cache = mkRustTest "unbound-cache" "${self}/modules/services/networking/pihole/cache.rs";
     traffic-shaping = mkRustTest "traffic-shaping" "${self}/modules/services/networking/traffic-shaping.rs";
     zapret-cleanup = mkRustTest "zapret-cleanup" "${self}/modules/services/networking/zapret/cleanup.rs";

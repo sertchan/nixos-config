@@ -356,10 +356,8 @@
       default_domain_resolver = "remote";
     };
   };
-
-  fillProfile = ''.[$name] | .outbounds[0].uuid = ($uuid | rtrimstr("\n")) | .outbounds[0].tls.reality.public_key = ($public_key | rtrimstr("\n")) | .outbounds[0].tls.reality.short_id = ($short_id | rtrimstr("\n"))'';
 in {
-  inherit secretDir servicePort deviceAddress deviceHost mkSettings mkClientProfile fillProfile;
+  inherit secretDir servicePort deviceAddress deviceHost mkSettings mkClientProfile;
   user = config.users.users.sing-box.name;
   group = config.users.groups.sing-box.name;
 }

@@ -7,6 +7,7 @@
 }: let
   inherit (builtins) attrNames;
   inherit (lib.attrsets) mapAttrs;
+  inherit (lib.meta) getExe;
   inherit (lib.modules) mkIf;
   inherit (lib.strings) escapeShellArgs;
 
@@ -14,7 +15,14 @@
   shared = import ./shared.nix {inherit config lib;};
 
   json = pkgs.formats.json {};
-  fill = pkgs.writeText "reality-fill.jq" shared.fillProfile;
+  renderBin =
+    pkgs.runCommandLocal "reality-link-render" {
+      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+      meta.mainProgram = "reality-link-render";
+    } ''
+      mkdir -p "$out/bin"
+      rustc -O -D warnings -C strip=symbols --edition 2021 --cfg harness --check-cfg 'cfg(harness)' --check-cfg 'cfg(test)' -o "$out/bin/reality-link-render" ${./reality-link.rs}
+    '';
 
   testSecrets = "secrets";
   testClients =
@@ -88,9 +96,8 @@
     ' server.json >/dev/null
 
     for name in "''${clients[@]}"; do
-      jq --arg name "$name" --rawfile uuid "${testSecrets}/users/$name" \
-        --rawfile public_key "${testSecrets}/public_key" --rawfile short_id "${testSecrets}/short_id" \
-        -f ${fill} ${profiles} >client.json
+      ${getExe renderBin} render ${profiles} "$name" \
+        "${testSecrets}/users/$name" "${testSecrets}/public_key" "${testSecrets}/short_id" >client.json
       sing-box check -c client.json
     done
     touch "$out"

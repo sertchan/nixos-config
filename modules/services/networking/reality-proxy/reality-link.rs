@@ -1,11 +1,13 @@
 #![forbid(unsafe_code)]
+#![cfg_attr(harness, allow(dead_code, unused_imports))]
 
 use std::env;
+use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{self, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,11 +15,6 @@ use std::time::{Duration, Instant};
 const IP_BIN: &str = match option_env!("IP_BIN") {
     Some(v) => v,
     None => "ip",
-};
-
-const JQ_BIN: &str = match option_env!("JQ_BIN") {
-    Some(v) => v,
-    None => "jq",
 };
 
 const NFT_BIN: &str = match option_env!("NFT_BIN") {
@@ -40,16 +37,359 @@ const PROFILES_PATH: &str = match option_env!("REALITY_PROFILES") {
     None => "",
 };
 
-const FILL_JQ_PATH: &str = match option_env!("REALITY_FILL_JQ") {
-    Some(v) => v,
-    None => "",
-};
-
 const WAIT_SECONDS: u64 = 300;
 const MAX_HEADERS: usize = 64;
 const MAX_LINE_BYTES: usize = 4096;
+const MAX_JSON_DEPTH: usize = 64;
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
+
+enum Json {
+    Null,
+    Bool(bool),
+    Number(String),
+    Str(String),
+    Array(Vec<Json>),
+    Object(Vec<(String, Json)>),
+}
+
+impl Json {
+    fn get_mut(&mut self, key: &str) -> Option<&mut Json> {
+        match self {
+            Json::Object(entries) => entries.iter_mut().find(|(k, _)| k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+
+    fn set_string(&mut self, key: &str, value: String) -> bool {
+        let Json::Object(entries) = self else {
+            return false;
+        };
+        if let Some((_, slot)) = entries.iter_mut().find(|(k, _)| k == key) {
+            *slot = Json::Str(value);
+        } else {
+            entries.push((key.to_owned(), Json::Str(value)));
+        }
+        true
+    }
+
+    fn index_mut(&mut self, idx: usize) -> Option<&mut Json> {
+        match self {
+            Json::Array(items) => items.get_mut(idx),
+            _ => None,
+        }
+    }
+
+    fn write_to(&self, out: &mut String) {
+        match self {
+            Json::Null => out.push_str("null"),
+            Json::Bool(true) => out.push_str("true"),
+            Json::Bool(false) => out.push_str("false"),
+            Json::Number(raw) => out.push_str(raw),
+            Json::Str(s) => write_json_string(s, out),
+            Json::Array(items) => {
+                out.push('[');
+                for (idx, item) in items.iter().enumerate() {
+                    if idx > 0 {
+                        out.push(',');
+                    }
+                    item.write_to(out);
+                }
+                out.push(']');
+            }
+            Json::Object(entries) => {
+                out.push('{');
+                for (idx, (k, v)) in entries.iter().enumerate() {
+                    if idx > 0 {
+                        out.push(',');
+                    }
+                    write_json_string(k, out);
+                    out.push(':');
+                    v.write_to(out);
+                }
+                out.push('}');
+            }
+        }
+    }
+}
+
+fn write_json_string(input: &str, out: &mut String) {
+    out.push('"');
+    for ch in input.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{0008}' => out.push_str("\\b"),
+            '\u{000C}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+struct Parser<'a> {
+    src: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Parser<'a> {
+    fn new(src: &'a [u8]) -> Self {
+        Self { src, pos: 0 }
+    }
+
+    fn skip_ws(&mut self) {
+        while let Some(&b) = self.src.get(self.pos) {
+            if matches!(b, b' ' | b'\t' | b'\n' | b'\r') {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.src.get(self.pos).copied()
+    }
+
+    fn eat(&mut self, expected: &[u8]) -> bool {
+        if self.src[self.pos..].starts_with(expected) {
+            self.pos += expected.len();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn parse_hex4(&mut self) -> Option<u16> {
+        let hex = self.src.get(self.pos..self.pos + 4)?;
+        self.pos += 4;
+        u16::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()
+    }
+
+    fn parse_string(&mut self) -> Option<String> {
+        if self.peek()? != b'"' {
+            return None;
+        }
+        self.pos += 1;
+        let mut out = String::new();
+        while let Some(&b) = self.src.get(self.pos) {
+            self.pos += 1;
+            match b {
+                b'"' => return Some(out),
+                b'\\' => {
+                    let esc = *self.src.get(self.pos)?;
+                    self.pos += 1;
+                    match esc {
+                        b'"' => out.push('"'),
+                        b'\\' => out.push('\\'),
+                        b'/' => out.push('/'),
+                        b'b' => out.push('\u{0008}'),
+                        b'f' => out.push('\u{000C}'),
+                        b'n' => out.push('\n'),
+                        b'r' => out.push('\r'),
+                        b't' => out.push('\t'),
+                        b'u' => {
+                            let unit = self.parse_hex4()?;
+                            if (0xD800..=0xDBFF).contains(&unit) {
+                                if !self.eat(b"\\u") {
+                                    return None;
+                                }
+                                let low = self.parse_hex4()?;
+                                if !(0xDC00..=0xDFFF).contains(&low) {
+                                    return None;
+                                }
+                                let cp = 0x10000
+                                    + (((unit as u32 - 0xD800) << 10) | (low as u32 - 0xDC00));
+                                out.push(char::from_u32(cp)?);
+                            } else {
+                                out.push(char::from_u32(unit as u32)?);
+                            }
+                        }
+                        _ => return None,
+                    }
+                }
+                c if c < 0x20 => return None,
+                c if c < 0x80 => out.push(c as char),
+                _ => {
+                    let start = self.pos - 1;
+                    while self.src.get(self.pos).is_some_and(|&x| (x & 0xC0) == 0x80) {
+                        self.pos += 1;
+                    }
+                    let slice = std::str::from_utf8(&self.src[start..self.pos]).ok()?;
+                    out.push_str(slice);
+                }
+            }
+        }
+        None
+    }
+
+    fn parse_number(&mut self) -> Option<String> {
+        let start = self.pos;
+        if self.peek() == Some(b'-') {
+            self.pos += 1;
+        }
+        let digits_start = self.pos;
+        while self.peek().is_some_and(|b| b.is_ascii_digit()) {
+            self.pos += 1;
+        }
+        if self.pos == digits_start {
+            return None;
+        }
+        if self.peek() == Some(b'.') {
+            self.pos += 1;
+            let frac_start = self.pos;
+            while self.peek().is_some_and(|b| b.is_ascii_digit()) {
+                self.pos += 1;
+            }
+            if self.pos == frac_start {
+                return None;
+            }
+        }
+        if matches!(self.peek(), Some(b'e' | b'E')) {
+            self.pos += 1;
+            if matches!(self.peek(), Some(b'+' | b'-')) {
+                self.pos += 1;
+            }
+            let exp_start = self.pos;
+            while self.peek().is_some_and(|b| b.is_ascii_digit()) {
+                self.pos += 1;
+            }
+            if self.pos == exp_start {
+                return None;
+            }
+        }
+        std::str::from_utf8(&self.src[start..self.pos])
+            .ok()
+            .map(str::to_owned)
+    }
+
+    fn parse_value(&mut self, depth: usize) -> Option<Json> {
+        if depth > MAX_JSON_DEPTH {
+            return None;
+        }
+        self.skip_ws();
+        match self.peek()? {
+            b'n' => self.eat(b"null").then_some(Json::Null),
+            b't' => self.eat(b"true").then_some(Json::Bool(true)),
+            b'f' => self.eat(b"false").then_some(Json::Bool(false)),
+            b'"' => self.parse_string().map(Json::Str),
+            b'-' | b'0'..=b'9' => self.parse_number().map(Json::Number),
+            b'[' => {
+                self.pos += 1;
+                let mut items = Vec::new();
+                self.skip_ws();
+                if self.peek() == Some(b']') {
+                    self.pos += 1;
+                    return Some(Json::Array(items));
+                }
+                loop {
+                    items.push(self.parse_value(depth + 1)?);
+                    self.skip_ws();
+                    match self.peek()? {
+                        b',' => self.pos += 1,
+                        b']' => {
+                            self.pos += 1;
+                            return Some(Json::Array(items));
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+            b'{' => {
+                self.pos += 1;
+                let mut entries = Vec::new();
+                self.skip_ws();
+                if self.peek() == Some(b'}') {
+                    self.pos += 1;
+                    return Some(Json::Object(entries));
+                }
+                loop {
+                    self.skip_ws();
+                    let key = self.parse_string()?;
+                    self.skip_ws();
+                    if self.peek()? != b':' {
+                        return None;
+                    }
+                    self.pos += 1;
+                    let val = self.parse_value(depth + 1)?;
+                    entries.push((key, val));
+                    self.skip_ws();
+                    match self.peek()? {
+                        b',' => self.pos += 1,
+                        b'}' => {
+                            self.pos += 1;
+                            return Some(Json::Object(entries));
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
+fn parse_json(src: &[u8]) -> Option<Json> {
+    let mut parser = Parser::new(src);
+    let value = parser.parse_value(0)?;
+    parser.skip_ws();
+    (parser.pos == src.len()).then_some(value)
+}
+
+#[derive(Debug)]
+enum RenderError {
+    InvalidProfiles,
+    UnknownClient(Vec<String>),
+    MalformedProfile,
+}
+
+fn render_client_profile(
+    profiles_json: &[u8],
+    name: &str,
+    uuid: &str,
+    public_key: &str,
+    short_id: &str,
+) -> Result<String, RenderError> {
+    let Some(Json::Object(entries)) = parse_json(profiles_json) else {
+        return Err(RenderError::InvalidProfiles);
+    };
+
+    let known: Vec<String> = entries.iter().map(|(k, _)| k.clone()).collect();
+    let Some((_, mut profile)) = entries.into_iter().find(|(k, _)| k == name) else {
+        return Err(RenderError::UnknownClient(known));
+    };
+
+    let outbound = profile
+        .get_mut("outbounds")
+        .and_then(|arr| arr.index_mut(0))
+        .ok_or(RenderError::MalformedProfile)?;
+
+    if !outbound.set_string("uuid", uuid.trim_end_matches('\n').to_owned()) {
+        return Err(RenderError::MalformedProfile);
+    }
+
+    let reality = outbound
+        .get_mut("tls")
+        .and_then(|tls| tls.get_mut("reality"))
+        .ok_or(RenderError::MalformedProfile)?;
+
+    if !reality.set_string("public_key", public_key.trim_end_matches('\n').to_owned())
+        || !reality.set_string("short_id", short_id.trim_end_matches('\n').to_owned())
+    {
+        return Err(RenderError::MalformedProfile);
+    }
+
+    let mut rendered = String::with_capacity(profiles_json.len());
+    profile.write_to(&mut rendered);
+    rendered.push('\n');
+    Ok(rendered)
+}
 
 fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
@@ -68,7 +408,7 @@ fn url_encode(input: &str) -> String {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
             out.push(byte as char);
         } else {
-            out.push_str(&format!("%{byte:02X}"));
+            let _ = write!(out, "%{byte:02X}");
         }
     }
     out
@@ -105,7 +445,7 @@ fn read_random_bytes<const N: usize>() -> std::io::Result<[u8; N]> {
 fn hex_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for &b in bytes {
-        out.push_str(&format!("{b:02x}"));
+        let _ = write!(out, "{b:02x}");
     }
     out
 }
@@ -244,6 +584,34 @@ fn serve_once(listener: &TcpListener, token: &str, body: &[u8], timeout: Duratio
     false
 }
 
+#[cfg(harness)]
+fn run_harness() -> Result<(), String> {
+    let args: Vec<String> = env::args().collect();
+    if args.len() != 7 || args[1] != "render" {
+        return Err(
+            "usage: reality-link-render render <profiles> <name> <uuid_file> <public_key_file> <short_id_file>"
+                .to_owned(),
+        );
+    }
+    let profiles = fs::read(&args[2]).map_err(|e| format!("failed to read profiles: {e}"))?;
+    let uuid = fs::read_to_string(&args[4]).map_err(|e| format!("failed to read uuid: {e}"))?;
+    let pubkey =
+        fs::read_to_string(&args[5]).map_err(|e| format!("failed to read public_key: {e}"))?;
+    let short_id =
+        fs::read_to_string(&args[6]).map_err(|e| format!("failed to read short_id: {e}"))?;
+
+    match render_client_profile(&profiles, &args[3], &uuid, &pubkey, &short_id) {
+        Ok(rendered) => {
+            print!("{rendered}");
+            Ok(())
+        }
+        Err(RenderError::InvalidProfiles) => Err("invalid profiles JSON".to_owned()),
+        Err(RenderError::UnknownClient(_)) => Err(format!("unknown client {}", args[3])),
+        Err(RenderError::MalformedProfile) => Err("malformed client profile".to_owned()),
+    }
+}
+
+#[cfg(not(harness))]
 fn run() -> Result<(), String> {
     let usage = "usage: sudo reality-link \"<name from modules.services.realityProxy.users>\"";
     let name = env::args()
@@ -258,26 +626,39 @@ fn run() -> Result<(), String> {
         ));
     }
 
-    let has_client = Command::new(JQ_BIN)
-        .args(["-e", "--arg", "name", &name, "has($name)", PROFILES_PATH])
-        .stdout(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success());
-    if !has_client {
-        eprintln!("{name} is not in modules.services.realityProxy.users. Known clients:");
-        let _ = Command::new(JQ_BIN)
-            .args(["-r", "keys[]", PROFILES_PATH])
-            .stdout(Stdio::inherit())
-            .status();
-        return Err(String::new());
-    }
+    let profiles_bytes =
+        fs::read(PROFILES_PATH).map_err(|err| format!("failed to read {PROFILES_PATH}: {err}"))?;
 
     let dir = Path::new(SECRET_DIR);
-    let user_uuid = dir.join("users").join(&name);
-    if !fs::metadata(&user_uuid).is_ok_and(|m| m.is_file() && m.len() > 0) {
+    let user_uuid_path = dir.join("users").join(&name);
+    let uuid = fs::read_to_string(&user_uuid_path).unwrap_or_default();
+    let public_key = fs::read_to_string(dir.join("public_key")).unwrap_or_default();
+    let short_id = fs::read_to_string(dir.join("short_id")).unwrap_or_default();
+
+    let rendered =
+        match render_client_profile(&profiles_bytes, &name, &uuid, &public_key, &short_id) {
+            Ok(json) => json,
+            Err(RenderError::UnknownClient(known)) => {
+                eprintln!("{name} is not in modules.services.realityProxy.users. Known clients:");
+                for client in known {
+                    println!("{client}");
+                }
+                return Err(String::new());
+            }
+            Err(RenderError::InvalidProfiles | RenderError::MalformedProfile) => {
+                return Err("failed to render client profile".to_owned());
+            }
+        };
+
+    if uuid.trim().is_empty() {
         return Err(format!(
             "{} is missing. Activate the configuration that added {name}",
-            user_uuid.display()
+            user_uuid_path.display()
+        ));
+    }
+    if public_key.trim().is_empty() || short_id.trim().is_empty() {
+        return Err(format!(
+            "Reality keys in {SECRET_DIR} are missing. Activate the configuration first"
         ));
     }
 
@@ -287,32 +668,6 @@ fn run() -> Result<(), String> {
         .map_err(|err| format!("ip route failed: {err}"))?;
     let lan = parse_route_src(&String::from_utf8_lossy(&route_out.stdout))
         .ok_or_else(|| "no IPv4 route, connect to the network the device is on".to_owned())?;
-
-    let public_key = dir.join("public_key");
-    let short_id = dir.join("short_id");
-    let profile_out = Command::new(JQ_BIN)
-        .args([
-            "--arg",
-            "name",
-            &name,
-            "--rawfile",
-            "uuid",
-            &user_uuid.to_string_lossy(),
-            "--rawfile",
-            "public_key",
-            &public_key.to_string_lossy(),
-            "--rawfile",
-            "short_id",
-            &short_id.to_string_lossy(),
-            "-f",
-            FILL_JQ_PATH,
-            PROFILES_PATH,
-        ])
-        .output()
-        .map_err(|err| format!("failed to render profile: {err}"))?;
-    if !profile_out.status.success() || profile_out.stdout.is_empty() {
-        return Err("failed to render client profile".to_owned());
-    }
 
     let token = hex_encode(
         &read_random_bytes::<16>().map_err(|err| format!("failed to read /dev/urandom: {err}"))?,
@@ -368,7 +723,7 @@ fn run() -> Result<(), String> {
     if serve_once(
         &listener,
         &token,
-        &profile_out.stdout,
+        rendered.as_bytes(),
         Duration::from_secs(WAIT_SECONDS),
     ) {
         println!("profile fetched, closing port {port}");
@@ -379,8 +734,12 @@ fn run() -> Result<(), String> {
 }
 
 fn main() {
-    let _ = PathBuf::new();
-    if let Err(err) = run() {
+    #[cfg(harness)]
+    let result = run_harness();
+    #[cfg(not(harness))]
+    let result = run();
+
+    if let Err(err) = result {
         if !err.is_empty() {
             eprintln!("{err}");
         }
@@ -398,6 +757,43 @@ mod tests {
         let mut response = String::new();
         stream.read_to_string(&mut response).unwrap();
         response
+    }
+
+    #[test]
+    fn renders_client_profile_and_rejects_unknown_clients() {
+        let profiles = br#"{
+            "Phone": {
+                "outbounds": [
+                    {
+                        "type": "vless",
+                        "uuid": "",
+                        "tls": {
+                            "enabled": true,
+                            "reality": {
+                                "enabled": true,
+                                "public_key": "",
+                                "short_id": ""
+                            }
+                        }
+                    },
+                    {"type": "direct"}
+                ]
+            }
+        }"#;
+        let rendered =
+            render_client_profile(profiles, "Phone", "u-1\n", "pk-2\n", "sid-3\n").unwrap();
+        let parsed = parse_json(rendered.as_bytes()).unwrap();
+        let mut roundtrip = String::new();
+        parsed.write_to(&mut roundtrip);
+        assert!(roundtrip.contains("\"uuid\":\"u-1\""));
+        assert!(roundtrip.contains("\"public_key\":\"pk-2\""));
+        assert!(roundtrip.contains("\"short_id\":\"sid-3\""));
+
+        let err = render_client_profile(profiles, "Missing", "u", "p", "s").err();
+        match err {
+            Some(RenderError::UnknownClient(known)) => assert_eq!(known, vec!["Phone"]),
+            _ => panic!("expected UnknownClient"),
+        }
     }
 
     #[test]

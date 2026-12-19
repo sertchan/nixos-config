@@ -69,6 +69,7 @@
             camouflage = config.modules.services.realityProxy.endpoint;
           };
           "Arda Galaxy Tab S9 Ultra" = {
+            allowT3Code = true;
             camouflage = config.modules.services.realityProxy.endpoint;
             fingerprint = "chrome";
           };

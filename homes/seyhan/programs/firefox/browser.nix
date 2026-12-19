@@ -3,6 +3,11 @@
   pkgs,
   ...
 }: let
+  enablePref = {
+    Value = true;
+    Status = "default";
+  };
+
   hideFullscreenNotice = ''
     defaultPref("full-screen-api.warning.timeout", 0);
   '';
@@ -30,6 +35,12 @@ in {
       HardwareAcceleration = true;
       EncryptedMediaExtensions.Enabled = true;
       DefaultDownloadDirectory = config.xdg.userDirs.download;
+      Preferences = {
+        "network.dns.disableIPv6" = enablePref;
+        "network.http.http3.enable" = enablePref;
+        "network.http.http3.enable_0rtt" = enablePref;
+        "security.tls.enable_0rtt_data" = enablePref;
+      };
     };
   };
 }

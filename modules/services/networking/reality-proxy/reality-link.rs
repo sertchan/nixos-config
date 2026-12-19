@@ -5,17 +5,12 @@ use std::env;
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{IpAddr, Shutdown, TcpListener, TcpStream, UdpSocket};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::process::{self, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
-
-const IP_BIN: &str = match option_env!("IP_BIN") {
-    Some(v) => v,
-    None => "ip",
-};
 
 const NFT_BIN: &str = match option_env!("NFT_BIN") {
     Some(v) => v,
@@ -414,14 +409,13 @@ fn url_encode(input: &str) -> String {
     out
 }
 
-fn parse_route_src(output: &str) -> Option<String> {
-    let mut tokens = output.split_whitespace();
-    while let Some(tok) = tokens.next() {
-        if tok == "src" {
-            return tokens.next().map(str::to_owned);
-        }
+fn detect_lan_ipv4() -> Option<String> {
+    let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect("192.0.2.1:80").ok()?;
+    match sock.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_unspecified() => Some(ip.to_string()),
+        _ => None,
     }
-    None
 }
 
 fn parse_nft_handle(output: &str) -> Option<String> {
@@ -662,11 +656,7 @@ fn run() -> Result<(), String> {
         ));
     }
 
-    let route_out = Command::new(IP_BIN)
-        .args(["route", "get", "192.0.2.1"])
-        .output()
-        .map_err(|err| format!("ip route failed: {err}"))?;
-    let lan = parse_route_src(&String::from_utf8_lossy(&route_out.stdout))
+    let lan = detect_lan_ipv4()
         .ok_or_else(|| "no IPv4 route, connect to the network the device is on".to_owned())?;
 
     let token = hex_encode(
@@ -797,11 +787,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_route_src_nft_handle_and_url_encoding() {
-        assert_eq!(
-            parse_route_src("192.0.2.1 via 192.168.1.1 dev wlp0s20f3 src 192.168.1.50 uid 0"),
-            Some("192.168.1.50".to_owned())
-        );
+    fn parses_nft_handle_and_url_encoding() {
         assert_eq!(
             parse_nft_handle("insert rule inet nixos-fw input-allow ip daddr 192.168.1.50 tcp dport 50000 accept # handle 42\n"),
             Some("42".to_owned())

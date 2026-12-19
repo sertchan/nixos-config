@@ -5,7 +5,7 @@
   ...
 }: let
   inherit (lib.attrsets) mapAttrs;
-  inherit (lib.meta) getExe getExe';
+  inherit (lib.meta) getExe;
   inherit (lib.modules) mkIf;
 
   cfg = config.modules.services.realityProxy;
@@ -22,7 +22,6 @@
       nativeBuildInputs = [pkgs.gcc pkgs.rustc];
       meta.mainProgram = "reality-link";
 
-      IP_BIN = getExe' pkgs.iproute2 "ip";
       NFT_BIN = getExe pkgs.nftables;
       QRENCODE_BIN = getExe pkgs.qrencode;
       REALITY_SECRET_DIR = shared.secretDir;

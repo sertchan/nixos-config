@@ -78,29 +78,12 @@
     TURBOSTAT_BIN = getExe config.boot.kernelPackages.turbostat;
   };
 
-  nvmeScript = pkgs.writeShellApplication {
-    name = "hostmetrics-nvme";
-    runtimeInputs = [pkgs.coreutils pkgs.jq pkgs.smartmontools];
-    text = ''
-      out=${hostmetricsDir}
-      prom_tmp=${metricsDir}/nvme.prom.tmp
-      : > "$prom_tmp"
-      for d in /dev/nvme[0-9]; do
-        [ -e "$d" ] || continue
-        smartctl --json=c --all "$d" > "$out/smart.json.tmp" || true
-        jq -r --arg d "''${d#/dev/}" -f ${./nvme.jq} "$out/smart.json.tmp" >> "$prom_tmp" || true
-        if [ "$d" = "/dev/nvme0" ] && [ -s "$out/smart.json.tmp" ]; then
-          mv "$out/smart.json.tmp" "$out/smart.json"
-        else
-          rm -f "$out/smart.json.tmp"
-        fi
-      done
-      if [ -s "$prom_tmp" ]; then
-        mv "$prom_tmp" ${metricsDir}/nvme.prom
-      else
-        rm -f "$prom_tmp"
-      fi
-    '';
+  nvmeExporter = mkRustTool "hostmetrics-nvme" ./nvme.rs {
+    SMARTCTL_BIN = getExe' pkgs.smartmontools "smartctl";
+    JQ_BIN = getExe pkgs.jq;
+    NVME_JQ = "${./nvme.jq}";
+    HOSTMETRICS_DIR = hostmetricsDir;
+    METRICS_DIR = metricsDir;
   };
 in {
   imports = [
@@ -196,7 +179,7 @@ in {
               CapabilityBoundingSet = "CAP_SYS_ADMIN";
               MemoryMax = "64M";
               TasksMax = 16;
-              ExecStart = getExe nvmeScript;
+              ExecStart = getExe nvmeExporter;
             };
         };
       };

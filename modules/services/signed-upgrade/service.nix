@@ -23,6 +23,7 @@
     pkgs.bind.dnsutils
     pkgs.gitMinimal
     pkgs.gnupg
+    pkgs.systemd
     config.nix.package
     config.system.build.nixos-rebuild
   ];

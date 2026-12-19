@@ -91,6 +91,17 @@ struct Config {
 }
 
 #[cfg(not(harness))]
+fn build_tool_path() -> String {
+    match std::env::var("PATH") {
+        Ok(existing) if !existing.is_empty() && !TOOL_PATH.is_empty() => {
+            format!("{TOOL_PATH}:{existing}")
+        }
+        Ok(existing) if !existing.is_empty() => existing,
+        _ => TOOL_PATH.to_owned(),
+    }
+}
+
+#[cfg(not(harness))]
 fn load_config() -> Config {
     Config {
         unit: UNIT.to_owned(),
@@ -106,7 +117,7 @@ fn load_config() -> Config {
         kill_grace: KILL_GRACE_RAW.parse().unwrap_or(30),
         attempts: ATTEMPTS_RAW.parse().unwrap_or(12),
         retry_secs: RETRY_SECS_RAW.parse().unwrap_or(5),
-        tool_path: TOOL_PATH.to_owned(),
+        tool_path: build_tool_path(),
     }
 }
 

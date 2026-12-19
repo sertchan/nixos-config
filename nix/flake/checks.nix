@@ -120,7 +120,7 @@
       (self + "/nix/modules/core")
       (self + "/nix/modules/services/networking/zapret")
       (self + "/nix/modules/services/networking/reality-proxy")
-      (self + "/nix/modules/profiles/turk-telekom.nix")
+      (self + "/nix/modules/profiles/isp/turk-telekom.nix")
       {
         nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
         fileSystems."/" = {

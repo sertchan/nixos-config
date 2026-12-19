@@ -24,7 +24,7 @@
   ];
 
   profiles = [
-    (modulePath + /profiles/turk-telekom.nix)
+    (modulePath + /profiles/isp/turk-telekom.nix)
   ];
 
   desktop = [

@@ -366,7 +366,7 @@
     };
   };
 
-  fillProfile = ''.[$name] | .outbounds[0].uuid = $uuid | .outbounds[0].tls.reality.public_key = $public_key | .outbounds[0].tls.reality.short_id = $short_id'';
+  fillProfile = ''.[$name] | .outbounds[0].uuid = ($uuid | rtrimstr("\n")) | .outbounds[0].tls.reality.public_key = ($public_key | rtrimstr("\n")) | .outbounds[0].tls.reality.short_id = ($short_id | rtrimstr("\n"))'';
 in {
   inherit secretDir servicePort deviceAddress deviceHost mkSettings mkClientProfile fillProfile;
   user = config.users.users.sing-box.name;

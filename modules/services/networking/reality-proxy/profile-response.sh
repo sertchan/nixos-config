@@ -1,7 +1,10 @@
 read -r method path _
+headers=0
 while IFS= read -r line; do
   line=${line%$'\r'}
   [ -z "$line" ] && break
+  headers=$((headers + 1))
+  [ "$headers" -le 64 ] || exit 0
 done
 
 if [ "$method" = GET ] && [ "$path" = "/$TOKEN" ]; then

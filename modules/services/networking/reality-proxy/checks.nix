@@ -49,7 +49,7 @@
     mkdir -p ${testSecrets}/users
     pair=$(sing-box generate reality-keypair)
     printf '%s\n' "$pair" | sed -n 's/^PrivateKey: //p' >${testSecrets}/private_key
-    public_key=$(printf '%s\n' "$pair" | sed -n 's/^PublicKey: //p')
+    printf '%s\n' "$pair" | sed -n 's/^PublicKey: //p' >${testSecrets}/public_key
     sing-box generate rand --hex 8 >${testSecrets}/short_id
     clients=(${escapeShellArgs (attrNames testClients)})
     for name in "''${clients[@]}"; do
@@ -79,8 +79,8 @@
     ' server.json >/dev/null
 
     for name in "''${clients[@]}"; do
-      jq --arg name "$name" --arg uuid "$(cat "${testSecrets}/users/$name")" \
-        --arg public_key "$public_key" --arg short_id "$(cat ${testSecrets}/short_id)" \
+      jq --arg name "$name" --rawfile uuid "${testSecrets}/users/$name" \
+        --rawfile public_key "${testSecrets}/public_key" --rawfile short_id "${testSecrets}/short_id" \
         -f ${fill} ${profiles} >client.json
       sing-box check -c client.json
     done

@@ -35,15 +35,15 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap cleanup EXIT
 
-jq --arg name "$name" --arg uuid "$(cat "$dir/users/$name")" \
-  --arg public_key "$(cat "$dir/public_key")" --arg short_id "$(cat "$dir/short_id")" \
+jq --arg name "$name" --rawfile uuid "$dir/users/$name" \
+  --rawfile public_key "$dir/public_key" --rawfile short_id "$dir/short_id" \
   -f "$fill" "$profiles" >"$work/profile.json"
 
 token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 port=$(shuf -i 45000-59999 -n 1)
 
 PROFILE=$work/profile.json TOKEN=$token SERVED=$work/served \
-  socat -T 10 "TCP-LISTEN:$port,bind=$lan,reuseaddr,fork" "EXEC:$respond" &
+  socat -T 10 "TCP-LISTEN:$port,bind=$lan,reuseaddr,fork,max-children=4" "EXEC:$respond" &
 server=$!
 sleep 0.2
 if ! kill -0 "$server" 2>/dev/null; then
@@ -53,6 +53,10 @@ fi
 
 handle=$(nft --echo --handle insert rule inet nixos-fw input-allow ip daddr "$lan" tcp dport "$port" accept |
   sed -n 's/.*# handle \([0-9]*\)$/\1/p')
+if [ -z "$handle" ]; then
+  echo "failed to open temporary firewall rule on $lan:$port" >&2
+  exit 1
+fi
 
 url="http://$lan:$port/$token"
 import="sing-box://import-remote-profile?url=$(printf '%s' "$url" | jq -sRr @uri)#$(printf '%s' "$name" | jq -sRr @uri)"

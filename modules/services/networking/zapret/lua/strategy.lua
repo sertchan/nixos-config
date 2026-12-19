@@ -15,11 +15,16 @@ local function send_connection_fake(ctx, desync, payload)
 	desync.arg.tls_mod = nil
 	local verdict = fake(ctx, desync)
 	desync.arg = original_args
+	desync.connection_fake_payload = nil
 	return verdict
 end
 
 function connection_fake(ctx, desync)
-	if not desync.outgoing or not desync.dis.tcp or desync.l7payload ~= "tls_client_hello" then
+	if not desync.dis.tcp then
+		return
+	end
+	direction_cutoff_opposite(ctx, desync)
+	if not desync.outgoing or desync.l7payload ~= "tls_client_hello" then
 		return
 	end
 	local state = connection_state(desync)
@@ -70,7 +75,11 @@ local function split_positions(data, payload, first, last)
 end
 
 function connection_multisplit(ctx, desync)
-	if not desync.outgoing or not desync.dis.tcp then
+	if not desync.dis.tcp then
+		return
+	end
+	direction_cutoff_opposite(ctx, desync)
+	if not desync.outgoing then
 		return
 	end
 	if desync.l7payload ~= "http_req" and desync.l7payload ~= "tls_client_hello" then

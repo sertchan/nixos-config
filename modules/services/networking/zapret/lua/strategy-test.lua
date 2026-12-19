@@ -120,6 +120,7 @@ for _, ipv6 in ipairs({ false, true }) do
 	assert((packet.ip and packet.ip.ip_ttl or packet.ip6.ip6_hlim) == (ipv6 and 6 or 7))
 	assert(sent[1].options.fwmark == desync.fwmark)
 	assert(desync.dis.payload == fake_default_tls)
+	assert(desync.connection_fake_payload == nil)
 	assert(#desync.dis.tcp.options == 0)
 	sent = {}
 	connection_fake(nil, desync)
@@ -209,5 +210,16 @@ for _ in pairs(short_label) do
 	short_label_count = short_label_count + 1
 end
 assert(short_label_count > 2)
+
+local incoming = flow("tls_client_hello", fake_default_tls)
+incoming.outgoing = false
+sent = {}
+connection_fake(nil, incoming)
+assert(#sent == 0)
+assert(incoming.track.lua_state.cutoff_shim.test[false])
+incoming.track.lua_state = {}
+connection_multisplit(nil, incoming)
+assert(#sent == 0)
+assert(incoming.track.lua_state.cutoff_shim.test[false])
 
 print("zapret strategy tests passed")

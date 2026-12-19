@@ -24,16 +24,16 @@ const METRICS_DIR: &str = match option_env!("METRICS_DIR") {
 };
 
 fn write_atomic(tmp: &Path, dst: &Path, data: &[u8]) {
-    if let Ok(meta) = fs::symlink_metadata(tmp)
-        && meta.file_type().is_symlink()
-    {
-        return;
+    if let Ok(meta) = fs::symlink_metadata(tmp) {
+        if meta.file_type().is_symlink() {
+            return;
+        }
+        let _ = fs::remove_file(tmp);
     }
 
     let result = OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o644)
         .open(tmp)
         .and_then(|mut file| file.write_all(data));
@@ -48,8 +48,7 @@ fn write_atomic(tmp: &Path, dst: &Path, data: &[u8]) {
     }
 }
 
-fn format_prom(device_name: &str, smart_json: &[u8]) -> Option<String> {
-    let root = parse_json(smart_json)?;
+fn format_prom_from_json(device_name: &str, root: &Json) -> Option<String> {
     let health = root.get("nvme_smart_health_information_log")?;
     if matches!(health, Json::Null) {
         return None;
@@ -95,13 +94,21 @@ fn format_prom(device_name: &str, smart_json: &[u8]) -> Option<String> {
                 .and_then(Json::as_u128),
             entry.get("submission_queue_id").and_then(Json::as_u128),
         )
+        && let Some(code) = status_type
+            .checked_mul(256)
+            .and_then(|base| base.checked_add(status_code))
     {
-        let code = status_type * 256 + status_code;
         let _ = writeln!(out, "stella_nvme_last_error_code{label} {code}");
         let _ = writeln!(out, "stella_nvme_last_error_queue{label} {queue_id}");
     }
 
     Some(out)
+}
+
+#[cfg(test)]
+fn format_prom(device_name: &str, smart_json: &[u8]) -> Option<String> {
+    let root = parse_json(smart_json)?;
+    format_prom_from_json(device_name, &root)
 }
 
 fn main() {
@@ -125,8 +132,11 @@ fn main() {
         if out.stdout.is_empty() {
             continue;
         }
+        let Some(root) = parse_json(&out.stdout) else {
+            continue;
+        };
 
-        if let Some(lines) = format_prom(&dev_name, &out.stdout) {
+        if let Some(lines) = format_prom_from_json(&dev_name, &root) {
             prom.extend_from_slice(lines.as_bytes());
         }
 

@@ -69,16 +69,16 @@ fn discover_events(root: &Path) -> Vec<String> {
 }
 
 fn write_atomic(tmp: &Path, dst: &Path, data: &[u8]) {
-    if let Ok(meta) = fs::symlink_metadata(tmp)
-        && meta.file_type().is_symlink()
-    {
-        return;
+    if let Ok(meta) = fs::symlink_metadata(tmp) {
+        if meta.file_type().is_symlink() {
+            return;
+        }
+        let _ = fs::remove_file(tmp);
     }
 
     let result = OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o644)
         .open(tmp)
         .and_then(|mut file| file.write_all(data));
@@ -95,20 +95,41 @@ fn write_atomic(tmp: &Path, dst: &Path, data: &[u8]) {
 
 fn is_numeric_field(field: &str) -> bool {
     let trimmed = field.trim();
-    !trimmed.is_empty() && trimmed.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+    let mut digits = false;
+    let mut dots = 0u8;
+    for b in trimmed.bytes() {
+        if b.is_ascii_digit() {
+            digits = true;
+        } else if b == b'.' && dots == 0 {
+            dots = 1;
+        } else {
+            return false;
+        }
+    }
+    digits
+}
+
+fn parse_counter_u128(field: &str) -> Option<u128> {
+    let trimmed = field.trim();
+    if let Ok(v) = trimmed.parse::<u128>() {
+        return Some(v);
+    }
+    let v = trimmed.parse::<f64>().ok()?;
+    (v.is_finite() && v >= 0.0).then_some(v.round() as u128)
 }
 
 struct PerfState {
     last: f64,
     cur: f64,
-    busy: BTreeMap<String, f64>,
+    busy: BTreeMap<&'static str, f64>,
     rd: f64,
     wr: f64,
     seen_rd: bool,
     seen_wr: bool,
-    ins: f64,
-    cyc: f64,
+    ins: u128,
+    cyc: u128,
     seen_ins: bool,
+    out_buf: String,
 }
 
 impl PerfState {
@@ -121,41 +142,46 @@ impl PerfState {
             wr: 0.0,
             seen_rd: false,
             seen_wr: false,
-            ins: 0.0,
-            cyc: 0.0,
+            ins: 0,
+            cyc: 0,
             seen_ins: false,
+            out_buf: String::with_capacity(512),
         }
     }
 
-    fn flush(&mut self, span: f64) -> Option<String> {
-        if span <= 0.0 {
+    fn flush(&mut self, span: f64) -> Option<&str> {
+        if !span.is_finite() || span <= 0.0 {
             return None;
         }
 
-        let mut out = String::with_capacity(512);
+        self.out_buf.clear();
         let mut wrote = false;
 
-        for (class, val) in &self.busy {
-            if let Some(label) = engine_metric_name(class) {
-                let pct = (val / (span * 1e9) * 100.0).min(100.0);
-                let _ = writeln!(out, "stella_gpu_{label}_busy_percent {pct:.2}");
-                wrote = true;
-            }
+        for (&label, &val) in &self.busy {
+            let pct = (val / (span * 1e9) * 100.0).clamp(0.0, 100.0);
+            let _ = writeln!(self.out_buf, "stella_gpu_{label}_busy_percent {pct:.2}");
+            wrote = true;
         }
         if self.seen_rd {
-            let rate = self.rd * 1_048_576.0 / span;
-            let _ = writeln!(out, "stella_memory_read_bytes_per_second {rate:.0}");
+            let rate = (self.rd * 1_048_576.0 / span).max(0.0);
+            let _ = writeln!(
+                self.out_buf,
+                "stella_memory_read_bytes_per_second {rate:.0}"
+            );
             wrote = true;
         }
         if self.seen_wr {
-            let rate = self.wr * 1_048_576.0 / span;
-            let _ = writeln!(out, "stella_memory_write_bytes_per_second {rate:.0}");
+            let rate = (self.wr * 1_048_576.0 / span).max(0.0);
+            let _ = writeln!(
+                self.out_buf,
+                "stella_memory_write_bytes_per_second {rate:.0}"
+            );
             wrote = true;
         }
         if self.seen_ins {
             let _ = writeln!(
-                out,
-                "stella_cpu_instructions_total {:.0}\nstella_cpu_cycles_total {:.0}",
+                self.out_buf,
+                "stella_cpu_instructions_total {}\nstella_cpu_cycles_total {}",
                 self.ins, self.cyc
             );
             wrote = true;
@@ -167,10 +193,10 @@ impl PerfState {
         self.seen_rd = false;
         self.seen_wr = false;
 
-        if wrote { Some(out) } else { None }
+        wrote.then_some(self.out_buf.as_str())
     }
 
-    fn feed_line(&mut self, line: &str) -> Option<String> {
+    fn feed_line(&mut self, line: &str) -> Option<&str> {
         let mut fields = line.split(',');
         let ts_raw = fields.next()?;
         let val_raw = fields.next()?;
@@ -182,10 +208,13 @@ impl PerfState {
         }
         let ts: f64 = ts_raw.trim().parse().ok()?;
         let val: f64 = val_raw.trim().parse().ok()?;
+        if !ts.is_finite() || !val.is_finite() {
+            return None;
+        }
 
-        let mut emitted = None;
+        let mut flushed = false;
         if ts != self.cur {
-            emitted = self.flush(self.cur - self.last);
+            flushed = self.flush(self.cur - self.last).is_some();
             self.last = self.cur;
             self.cur = ts;
         }
@@ -194,9 +223,11 @@ impl PerfState {
             if let Some(after_slash) = event.split('/').nth(1) {
                 let without_busy = after_slash.strip_suffix("-busy").unwrap_or(after_slash);
                 let class = without_busy.trim_end_matches(|c: char| c.is_ascii_digit());
-                let entry = self.busy.entry(class.to_owned()).or_insert(0.0);
-                if val > *entry {
-                    *entry = val;
+                if let Some(label) = engine_metric_name(class) {
+                    let entry = self.busy.entry(label).or_insert(0.0);
+                    if val > *entry {
+                        *entry = val;
+                    }
                 }
             }
         } else if event.contains("data_read") && unit.contains("MiB") {
@@ -206,13 +237,17 @@ impl PerfState {
             self.wr += val;
             self.seen_wr = true;
         } else if event.contains("instructions") {
-            self.ins += val;
-            self.seen_ins = true;
-        } else if event.contains("cycles") {
-            self.cyc += val;
+            if let Some(delta) = parse_counter_u128(val_raw) {
+                self.ins = self.ins.saturating_add(delta);
+                self.seen_ins = true;
+            }
+        } else if event.contains("cycles")
+            && let Some(delta) = parse_counter_u128(val_raw)
+        {
+            self.cyc = self.cyc.saturating_add(delta);
         }
 
-        emitted
+        flushed.then_some(self.out_buf.as_str())
     }
 }
 
@@ -246,6 +281,7 @@ fn main() {
 
     let _ = child.kill();
     let _ = child.wait();
+    std::process::exit(1);
 }
 
 #[cfg(test)]
@@ -311,5 +347,24 @@ mod tests {
                 .is_none()
         );
         assert!(state.feed_line("# comment or header").is_none());
+        assert!(state.feed_line(".,1.2.3,,instructions").is_none());
+    }
+
+    #[test]
+    fn perf_state_preserves_exact_u128_precision_past_f64_limit() {
+        let mut state = PerfState::new();
+        assert!(
+            state
+                .feed_line("     5.000000000,9007199254740993,,instructions")
+                .is_none()
+        );
+        assert!(
+            state
+                .feed_line("     5.000000000,9007199254740995,,cycles")
+                .is_none()
+        );
+        let out = state.feed_line("    10.000000000,1,,instructions").unwrap();
+        assert!(out.contains("stella_cpu_instructions_total 9007199254740993\n"));
+        assert!(out.contains("stella_cpu_cycles_total 9007199254740995\n"));
     }
 }

@@ -1,6 +1,5 @@
 #![forbid(unsafe_code)]
 
-use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write as _};
@@ -25,14 +24,23 @@ const RAW_TMP: &str = "/run/hostmetrics-cpu/turbostat.tmp";
 const RAW_DST: &str = "/run/hostmetrics-cpu/turbostat";
 
 fn is_unsigned_decimal(value: &str) -> bool {
-    !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+    let mut digits = false;
+    let mut dots = 0u8;
+    for b in value.bytes() {
+        if b.is_ascii_digit() {
+            digits = true;
+        } else if b == b'.' && dots == 0 {
+            dots = 1;
+        } else {
+            return false;
+        }
+    }
+    digits
 }
 
 fn is_signed_decimal(value: &str) -> bool {
-    !value.is_empty()
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_digit() || b == b'.' || b == b'-')
+    let rest = value.strip_prefix('-').unwrap_or(value);
+    is_unsigned_decimal(rest)
 }
 
 fn is_deep_pkg_cstate(column: &str) -> bool {
@@ -58,16 +66,16 @@ fn push_metric(prom: &mut String, metric: &str, raw_val: &str) {
 }
 
 fn write_atomic(tmp: &Path, dst: &Path, data: &[u8]) {
-    if let Ok(meta) = fs::symlink_metadata(tmp)
-        && meta.file_type().is_symlink()
-    {
-        return;
+    if let Ok(meta) = fs::symlink_metadata(tmp) {
+        if meta.file_type().is_symlink() {
+            return;
+        }
+        let _ = fs::remove_file(tmp);
     }
 
     let result = OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o644)
         .open(tmp)
         .and_then(|mut file| file.write_all(data));
@@ -84,7 +92,14 @@ fn write_atomic(tmp: &Path, dst: &Path, data: &[u8]) {
 
 struct TurbostatParser {
     header: String,
-    columns: HashMap<String, usize>,
+    col_bzy_mhz: Option<usize>,
+    col_pkg_pct: Option<usize>,
+    col_pkg_pc2: Option<usize>,
+    col_unc_mhz: Option<usize>,
+    col_llc_hit: Option<usize>,
+    col_llc_mrps: Option<usize>,
+    col_gfx_rc6: Option<usize>,
+    col_gfx_mhz: Option<usize>,
     deep_indices: Vec<usize>,
     deepest_core_index: Option<usize>,
 }
@@ -98,7 +113,14 @@ impl TurbostatParser {
     fn new() -> Self {
         Self {
             header: String::new(),
-            columns: HashMap::new(),
+            col_bzy_mhz: None,
+            col_pkg_pct: None,
+            col_pkg_pc2: None,
+            col_unc_mhz: None,
+            col_llc_hit: None,
+            col_llc_mrps: None,
+            col_gfx_rc6: None,
+            col_gfx_mhz: None,
             deep_indices: Vec::new(),
             deepest_core_index: None,
         }
@@ -106,12 +128,29 @@ impl TurbostatParser {
 
     fn set_header(&mut self, line: &str) {
         self.header = line.to_owned();
-        self.columns.clear();
+        self.col_bzy_mhz = None;
+        self.col_pkg_pct = None;
+        self.col_pkg_pc2 = None;
+        self.col_unc_mhz = None;
+        self.col_llc_hit = None;
+        self.col_llc_mrps = None;
+        self.col_gfx_rc6 = None;
+        self.col_gfx_mhz = None;
         self.deep_indices.clear();
         let mut best_core: Option<(u32, usize)> = None;
 
         for (idx, col) in line.split('\t').enumerate() {
-            self.columns.insert(col.to_owned(), idx);
+            match col {
+                "Bzy_MHz" => self.col_bzy_mhz = Some(idx),
+                "PKG_%" => self.col_pkg_pct = Some(idx),
+                "Pkg%pc2" => self.col_pkg_pc2 = Some(idx),
+                "UncMHz" => self.col_unc_mhz = Some(idx),
+                "LLC%hit" => self.col_llc_hit = Some(idx),
+                "LLCMRPS" => self.col_llc_mrps = Some(idx),
+                "GFX%rc6" => self.col_gfx_rc6 = Some(idx),
+                "GFXMHz" => self.col_gfx_mhz = Some(idx),
+                _ => {}
+            }
             if is_deep_pkg_cstate(col) {
                 self.deep_indices.push(idx);
             }
@@ -140,65 +179,64 @@ impl TurbostatParser {
         }
 
         let raw = format!("{}\n{}\nat {}\n", self.header, line, epoch_secs);
-        let value = |name: &str| -> Option<&str> {
-            self.columns
-                .get(name)
-                .and_then(|&idx| fields.get(idx).copied())
-        };
+        let cell =
+            |slot: Option<usize>| -> Option<&str> { slot.and_then(|idx| fields.get(idx).copied()) };
 
         let mut prom = String::with_capacity(512);
 
-        if let Some(v) = value("Bzy_MHz") {
+        if let Some(v) = cell(self.col_bzy_mhz) {
             push_metric(&mut prom, "stella_cpu_busy_mhz", v);
         }
-        if let Some(v) = value("PKG_%") {
+        if let Some(v) = cell(self.col_pkg_pct) {
             push_metric(&mut prom, "stella_cpu_package_power_limited_percent", v);
         }
-        if let Some(v) = value("Pkg%pc2") {
+        if let Some(v) = cell(self.col_pkg_pc2) {
             push_metric(&mut prom, "stella_cpu_package_c2_percent", v);
         }
 
         let mut deep_sum = 0.0_f64;
         let mut deep_seen = false;
         for &idx in &self.deep_indices {
-            if let Some(&cell) = fields.get(idx)
-                && is_unsigned_decimal(cell)
-                && let Ok(parsed) = cell.parse::<f64>()
+            if let Some(&val) = fields.get(idx)
+                && is_unsigned_decimal(val)
+                && let Ok(parsed) = val.parse::<f64>()
+                && parsed.is_finite()
             {
                 deep_sum += parsed;
                 deep_seen = true;
             }
         }
         if deep_seen {
-            let _ = writeln!(prom, "stella_cpu_package_deep_idle_percent {deep_sum:.2}");
+            let clamped = deep_sum.clamp(0.0, 100.0);
+            let _ = writeln!(prom, "stella_cpu_package_deep_idle_percent {clamped:.2}");
         }
 
-        if let Some(idx) = self.deepest_core_index
-            && let Some(&cell) = fields.get(idx)
-        {
-            push_metric(&mut prom, "stella_cpu_core_deepest_idle_percent", cell);
+        if let Some(v) = cell(self.deepest_core_index) {
+            push_metric(&mut prom, "stella_cpu_core_deepest_idle_percent", v);
         }
-        if let Some(v) = value("UncMHz") {
+        if let Some(v) = cell(self.col_unc_mhz) {
             push_metric(&mut prom, "stella_cpu_uncore_mhz", v);
         }
-        if let Some(v) = value("LLC%hit") {
+        if let Some(v) = cell(self.col_llc_hit) {
             push_metric(&mut prom, "stella_cpu_llc_hit_percent", v);
         }
-        if let Some(v) = value("LLCMRPS")
+        if let Some(v) = cell(self.col_llc_mrps)
             && is_unsigned_decimal(v)
             && let Ok(mrps) = v.parse::<f64>()
+            && mrps.is_finite()
         {
             let refs = mrps * 1_000_000.0;
             let _ = writeln!(prom, "stella_cpu_llc_references_per_second {refs:.0}");
         }
-        if let Some(v) = value("GFX%rc6")
+        if let Some(v) = cell(self.col_gfx_rc6)
             && is_unsigned_decimal(v)
             && let Ok(rc6) = v.parse::<f64>()
+            && rc6.is_finite()
         {
-            let busy = 100.0 - rc6;
+            let busy = (100.0 - rc6).clamp(0.0, 100.0);
             let _ = writeln!(prom, "stella_gpu_busy_percent {busy:.2}");
         }
-        if let Some(v) = value("GFXMHz") {
+        if let Some(v) = cell(self.col_gfx_mhz) {
             push_metric(&mut prom, "stella_gpu_mhz", v);
         }
 
@@ -252,6 +290,7 @@ fn main() {
 
     let _ = child.kill();
     let _ = child.wait();
+    std::process::exit(1);
 }
 
 #[cfg(test)]
@@ -292,5 +331,18 @@ mod tests {
         let sample = parser.feed_line(row, 2).unwrap();
         let prom = sample.prom.unwrap();
         assert!(prom.contains("stella_gpu_busy_percent 17.60\n"));
+
+        let over = parser.feed_line("10\t2000\t100.40", 3).unwrap();
+        assert!(
+            over.prom
+                .unwrap()
+                .contains("stella_gpu_busy_percent 0.00\n")
+        );
+
+        for bad in ["", ".", "..", "1.2.3", "-", "-.", "---", "inf", "nan"] {
+            assert!(!is_unsigned_decimal(bad));
+        }
+        assert!(is_signed_decimal("-12.5"));
+        assert!(!is_signed_decimal("--1"));
     }
 }

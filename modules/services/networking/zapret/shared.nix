@@ -23,6 +23,7 @@
 
   desyncCapabilities = "CAP_NET_ADMIN CAP_NET_RAW";
   nfqwsTasks = 8;
+  nfqwsMemoryCeiling = "64M";
 
   fakeTtlFallback = "3";
   fakeAutoTtl = "-1,3-20";
@@ -81,6 +82,7 @@ in {
     ExecPaths = ["/nix/store"];
     KeyringMode = "private";
     LockPersonality = true;
+    MemoryMax = nfqwsMemoryCeiling;
     Nice = -10;
     NoExecPaths = ["/"];
     NoNewPrivileges = true;
@@ -104,7 +106,7 @@ in {
     RestrictSUIDSGID = true;
     SystemCallArchitectures = "native";
     SystemCallErrorNumber = "EPERM";
-    SystemCallFilter = ["@system-service" "~@resources"];
+    SystemCallFilter = ["@system-service" "~@privileged @resources"];
     TasksMax = nfqwsTasks;
     UMask = "0077";
   };
@@ -158,6 +160,7 @@ in {
   '';
 
   shellPaths = ''
+    lock_file=${stateDir}/.lock
     networks_dir=${networksDir}
     current=${currentDir}
     index=${addedIndex}

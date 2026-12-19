@@ -4,15 +4,15 @@
   pkgs,
   ...
 }: let
-  inherit (lib.meta) getExe;
-  inherit (lib.modules) mkIf;
+  inherit (lib.meta) getExe getExe';
+  inherit (lib.modules) mkForce mkIf;
 
   cfg = config.modules.services.zapret;
   shared = import ./shared.nix {inherit config lib;};
 
   removeAged = pkgs.writeShellApplication {
     name = "zapret-network-cleanup";
-    runtimeInputs = with pkgs; [coreutils findutils gawk];
+    runtimeInputs = with pkgs; [coreutils findutils gawk util-linux];
     text = ''
       ${shared.requireOwner}
       ${shared.shellPaths}
@@ -20,6 +20,9 @@
       activity_dir=${shared.activityDir}
       retention_days=${toString shared.retentionDays}
       idle_days=${toString shared.idleDays}
+
+      exec 9>"$lock_file"
+      flock 9
 
       now=$(date +%s)
       domain_cutoff=$((now - retention_days * 86400))
@@ -104,7 +107,10 @@
 
         activity=$recorded
         for stamp in "''${previous:-0}" "$(cut -f1 "$folder/$index" | sort -n | tail -1)"; do
-          [ -n "$stamp" ] && [ "$stamp" -gt "$activity" ] && activity=$stamp
+          case "$stamp" in
+            "" | *[!0-9]*) continue ;;
+          esac
+          [ "$stamp" -gt "$activity" ] && activity=$stamp
         done
         [ "$activity" -gt 0 ] || activity=$folder_mtime
         printf '%s\n' "$activity" > "$folder/activity"
@@ -116,8 +122,9 @@
           continue
         fi
 
-        label=$netid
-        [ -s "$folder/$name_file" ] && label=$(cat "$folder/$name_file")
+        raw_label=$netid
+        [ -s "$folder/$name_file" ] && read -r raw_label < "$folder/$name_file" || true
+        label=$(printf '%s' "''${raw_label:-$netid}" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-48)
         stamp=$(date -d "@$activity" +%Y%m%d-%H%M)
         ln -sfn "../networks/$netid" "$activity_dir/$stamp--$label--''${netid%%-*}"
       done
@@ -133,7 +140,9 @@ in
           // {
             Type = "oneshot";
             ExecStart = getExe removeAged;
+            ExecStartPost = ["-+${getExe' pkgs.systemd "systemctl"} kill --kill-whom=main --signal=HUP nfqws2@default.service"];
             PrivateNetwork = true;
+            RestrictAddressFamilies = mkForce "AF_UNIX";
           };
       };
 

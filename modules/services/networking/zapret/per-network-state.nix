@@ -12,11 +12,14 @@
 
   selectFolder = pkgs.writeShellApplication {
     name = "zapret-network-select";
-    runtimeInputs = with pkgs; [coreutils gawk iproute2 networkmanager];
+    runtimeInputs = with pkgs; [coreutils gawk iproute2 networkmanager util-linux];
     text = ''
       ${shared.requireOwner}
       ${shared.shellPaths}
       offline=${shared.offlineNetwork}
+
+      exec 9>"$lock_file"
+      flock 9
 
       device=""
       for probe in 192.0.2.1 2001:db8::1; do
@@ -31,7 +34,7 @@
       if [ -n "$device" ]; then
         uuid=$(nmcli -t -f UUID,DEVICE connection show --active |
           awk -F: -v d="$device" '$2 == d {print $1; exit}' || true)
-        if [ -n "$uuid" ]; then
+        if [[ "$uuid" =~ ^[0-9a-fA-F-]+$ ]]; then
           netid=$uuid
           title=$(nmcli -t -f connection.id connection show "$uuid" | cut -d: -f2- || true)
           label=$(printf '%s' "''${title:-$uuid}" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-48)

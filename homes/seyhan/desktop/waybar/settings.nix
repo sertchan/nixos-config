@@ -10,6 +10,7 @@
   sys = osConfig.modules.system;
 
   hasWired = dev.wiredInterface != null;
+  hasCpuThermal = dev.cpuThermal.hwmonPath != null;
   pollingInterval = 1;
   outerGap = 8;
   warningThreshold = 80;
@@ -101,21 +102,13 @@ in {
             ];
           };
 
-        "group/system" = horizontalGroup [
-          "temperature"
-          "cpu"
-          "memory"
-        ];
-
-        temperature = {
-          interval = pollingInterval;
-          hwmon-path-abs = "/sys/devices/platform/coretemp.0/hwmon";
-          input-filename = "temp1_input";
-          tooltip = false;
-          warning-threshold = warningThreshold;
-          critical-threshold = criticalThreshold;
-          format = "󰏈  {temperatureC}°C";
-        };
+        "group/system" = horizontalGroup (
+          optionals hasCpuThermal ["temperature"]
+          ++ [
+            "cpu"
+            "memory"
+          ]
+        );
 
         cpu = {
           interval = pollingInterval;
@@ -150,6 +143,17 @@ in {
 
         clock.format = "{:%d/%m/%Y}";
         "clock#2".format = "{:%H:%M}";
+      }
+      // optionalAttrs hasCpuThermal {
+        temperature = {
+          interval = pollingInterval;
+          hwmon-path-abs = dev.cpuThermal.hwmonPath;
+          input-filename = dev.cpuThermal.inputFilename;
+          tooltip = false;
+          warning-threshold = warningThreshold;
+          critical-threshold = criticalThreshold;
+          format = "󰏈  {temperatureC}°C";
+        };
       }
       // optionalAttrs hasWired {
         "network#2" =

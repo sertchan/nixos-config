@@ -1,4 +1,10 @@
-{osConfig, ...}: {
+{osConfig, ...}: let
+  signedUpgrade = osConfig.modules.services.signedUpgrade or {enable = false;};
+  signingKey =
+    if signedUpgrade.enable
+    then signedUpgrade.fingerprint
+    else "74D1EBA78DFCCE3A9E5933A425BB04A414B35B1C";
+in {
   programs.git = {
     enable = true;
 
@@ -8,7 +14,7 @@
     };
 
     signing = {
-      key = osConfig.modules.services.signedUpgrade.fingerprint;
+      key = signingKey;
       signByDefault = true;
     };
   };

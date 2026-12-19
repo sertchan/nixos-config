@@ -1,4 +1,5 @@
 include "hardware-devices.kdl"
+include "outputs.kdl"
 include "compositor-geometry.kdl"
 include "surface-rules.kdl"
 include "startup.kdl"

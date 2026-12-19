@@ -7,7 +7,8 @@
 }: let
   inherit (lib.attrsets) optionalAttrs;
 
-  preferIPv4 = osConfig.modules.profiles.turkTelekom.enable or false;
+  precedence = osConfig.networking.getaddrinfo.precedence or {};
+  preferIPv4 = (precedence."::ffff:0:0/96" or 0) > (precedence."::/0" or 0);
 
   enablePref = {
     Value = true;

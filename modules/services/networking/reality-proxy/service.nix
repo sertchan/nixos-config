@@ -36,7 +36,7 @@ in {
   ];
 
   options.modules.services.realityProxy = {
-    enable = mkEnableOption "a VLESS Reality proxy whose clients leave through zapret";
+    enable = mkEnableOption "VLESS Reality proxy server";
 
     port = mkOption {
       type = port;
@@ -136,11 +136,7 @@ in {
 
     addressStrategy = mkOption {
       type = enum addressStrategies;
-      default =
-        if config.modules.profiles.turkTelekom.enable or false
-        then "prefer_ipv4"
-        else "prefer_ipv6";
-      defaultText = literalExpression ''if config.modules.profiles.turkTelekom.enable or false then "prefer_ipv4" else "prefer_ipv6"'';
+      default = "prefer_ipv6";
       description = "IP address family preference sing-box uses when resolving outbound and client DNS lookups";
     };
 
@@ -228,10 +224,6 @@ in {
 
   config = mkIf cfg.enable {
     assertions = [
-      {
-        assertion = config.modules.services.zapret.enable;
-        message = "Proxy clients would leave without DPI bypass. Enable modules.services.zapret or disable modules.services.realityProxy";
-      }
       {
         assertion = all (name: match clientName name != null) (attrNames cfg.users);
         message = "A name in modules.services.realityProxy.users has a character other than letters, digits, spaces, dots, dashes and underscores, or starts or ends with a space. Rename the client";

@@ -35,7 +35,17 @@ in {
   };
 
   config = mkIf cfg.enable {
-    modules.services.zapret.enable = mkDefault true;
+    assertions = [
+      {
+        assertion = !(config.modules.services.realityProxy.enable or false) || config.modules.services.zapret.enable;
+        message = "Proxy clients on a Turk Telekom line would leave without DPI bypass. Keep modules.services.zapret enabled or disable modules.services.realityProxy";
+      }
+    ];
+
+    modules.services = {
+      zapret.enable = mkDefault true;
+      realityProxy.addressStrategy = mkDefault "prefer_ipv4";
+    };
 
     networking = {
       getaddrinfo.precedence = {

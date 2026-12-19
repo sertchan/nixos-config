@@ -13,10 +13,10 @@
   shared = import ./shared.nix {inherit config lib;};
 
   profiles = (pkgs.formats.json {}).generate "reality-clients.json" (mapAttrs (_: user:
-    shared.mkClientProfile {
-      inherit (user) camouflage fingerprint;
-    })
-  cfg.users);
+      shared.mkClientProfile {
+        inherit (user) camouflage fingerprint;
+      })
+    cfg.users);
 
   respond = pkgs.writeShellApplication {
     name = "reality-profile-response";

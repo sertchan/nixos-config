@@ -32,10 +32,10 @@
   };
 
   profiles = json.generate "reality-clients-test.json" (mapAttrs (_: user:
-    shared.mkClientProfile {
-      inherit (user) camouflage fingerprint;
-    })
-  testClients);
+      shared.mkClientProfile {
+        inherit (user) camouflage fingerprint;
+      })
+    testClients);
 
   configCheck = pkgs.runCommand "reality-proxy-config-test" {nativeBuildInputs = with pkgs; [bash coreutils gnused jq sing-box];} ''
     mkdir -p ${testSecrets}/users

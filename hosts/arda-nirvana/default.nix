@@ -1,4 +1,15 @@
-{config, ...}: {
+{config, ...}: let
+  loopback = "127.0.0.1";
+  endpoint = "seyhan.mooo.com";
+
+  inherit (config.modules.services) pihole;
+  inherit (config.users.users) seyhan;
+
+  t3Client = {
+    allowT3Code = true;
+    camouflage = endpoint;
+  };
+in {
   imports = [
     ./system.nix
     ./tlp.nix
@@ -16,18 +27,19 @@
     };
 
     services = {
+      hostMetrics.enable = true;
       signedUpgrade = {
         enable = true;
         repository = "https://github.com/sertchan/nixos-config.git";
         fingerprint = "74D1EBA78DFCCE3A9E5933A425BB04A414B35B1C";
-        operator = "seyhan";
+        operator = seyhan.name;
       };
       zapret.enable = true;
       pihole = {
         enable = true;
         hiddenDomains = ["\\.arpa$"];
         localLists = {
-          directory = "/home/seyhan/sertchan/stella/lists";
+          directory = "${seyhan.home}/sertchan/stella/lists";
           files = map (list: "adblock/${list}.txt") [
             "ads"
             "tracking"
@@ -46,33 +58,23 @@
       };
       realityProxy = {
         enable = true;
-        endpoint = "seyhan.mooo.com";
+        inherit endpoint;
         website.enable = true;
-        probeCamouflage = config.modules.services.realityProxy.endpoint;
+        probeCamouflage = endpoint;
         clientResolver = {
-          address = "127.0.0.1";
-          inherit (config.modules.services.pihole) port;
+          address = loopback;
+          inherit (pihole) port;
         };
         nxdomainSuffixes = ["arpa"];
         handshakeResolver = {
-          address = "127.0.0.1";
-          port = config.modules.services.pihole.upstreamPort;
+          address = loopback;
+          port = pihole.upstreamPort;
         };
-        dashboard.port = config.modules.services.pihole.webPort;
+        dashboard.port = pihole.webPort;
         users = {
-          "Arda iPhone 13" = {
-            allowT3Code = true;
-            camouflage = config.modules.services.realityProxy.endpoint;
-          };
-          "Arda iPad Pro 11-inch M5" = {
-            allowT3Code = true;
-            camouflage = config.modules.services.realityProxy.endpoint;
-          };
-          "Arda Galaxy Tab S9 Ultra" = {
-            allowT3Code = true;
-            camouflage = config.modules.services.realityProxy.endpoint;
-            fingerprint = "chrome";
-          };
+          "Arda iPhone 13" = t3Client;
+          "Arda iPad Pro 11-inch M5" = t3Client;
+          "Arda Galaxy Tab S9 Ultra" = t3Client // {fingerprint = "chrome";};
         };
       };
     };

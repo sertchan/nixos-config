@@ -12,6 +12,7 @@
   intelGpu = modulePath + /hardware/intel-gpu.nix;
 
   coredump = modulePath + /services/coredump.nix;
+  hostMetrics = modulePath + /services/host-metrics;
   signedUpgrade = modulePath + /services/signed-upgrade;
   pihole = modulePath + /services/networking/pihole;
   wireshark = modulePath + /services/networking/wireshark.nix;
@@ -40,6 +41,7 @@ in {
       intelGpu
 
       coredump
+      hostMetrics
       signedUpgrade
       pihole
       wireshark

@@ -192,3 +192,74 @@ fn main() {
         thread::sleep(Duration::from_secs(1));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("rapl-test-{}-{}", std::process::id(), label));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn strip_suffix_only_removes_numeric_tail() {
+        assert_eq!(strip_numeric_suffix("package-0"), "package");
+        assert_eq!(strip_numeric_suffix("dram-12"), "dram");
+        assert_eq!(strip_numeric_suffix("core"), "core");
+        assert_eq!(strip_numeric_suffix("foo-bar"), "foo-bar");
+        assert_eq!(strip_numeric_suffix("pkg-"), "pkg-");
+    }
+
+    #[test]
+    fn safe_label_rejects_injection_characters() {
+        assert!(is_safe_label("0"));
+        assert!(is_safe_label("cpu_0-1"));
+        assert!(!is_safe_label(""));
+        assert!(!is_safe_label("0\""));
+        assert!(!is_safe_label("a/b"));
+        assert!(!is_safe_label("a\nb"));
+    }
+
+    #[test]
+    fn read_u64_requires_unsigned_ascii_digits() {
+        let dir = temp_dir("read-u64");
+        let path = dir.join("energy");
+
+        fs::write(&path, "123456789\n").unwrap();
+        assert_eq!(read_u64(&path), Some(123456789));
+
+        for invalid in ["-1\n", "+5\n", " 5\n", "12abc\n", "\n", ""] {
+            fs::write(&path, invalid).unwrap();
+            assert_eq!(read_u64(&path), None);
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_atomic_replaces_file_and_refuses_symlinks() {
+        let dir = temp_dir("atomic");
+        let tmp = dir.join("out.tmp");
+        let dst = dir.join("out");
+
+        write_atomic(&tmp, &dst, b"first\n");
+        assert_eq!(fs::read_to_string(&dst).unwrap(), "first\n");
+        assert!(!tmp.exists());
+
+        write_atomic(&tmp, &dst, b"second\n");
+        assert_eq!(fs::read_to_string(&dst).unwrap(), "second\n");
+
+        let victim = dir.join("victim");
+        fs::write(&victim, b"untouched").unwrap();
+        symlink(&victim, &tmp).unwrap();
+        write_atomic(&tmp, &dst, b"evil\n");
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "untouched");
+        assert_eq!(fs::read_to_string(&dst).unwrap(), "second\n");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

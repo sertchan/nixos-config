@@ -38,7 +38,7 @@
       resolves() {
         probe="${unit}-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n').${cfg.resolverProbe}"
         for _ in $(seq "$attempts"); do
-          status=$(dig +time=5 +tries=1 "$probe" A | sed -n 's/.*status: \([A-Z]*\).*/\1/p')
+          status=$(dig +time=5 +tries=1 "$probe" A 2>/dev/null | sed -n 's/.*status: \([A-Z]*\).*/\1/p' || true)
           case "$status" in
             NOERROR | NXDOMAIN) return 0 ;;
           esac
@@ -56,9 +56,11 @@
 
       if [ ! -d "$repository/.git" ]; then
         git -c core.hooksPath=/dev/null clone --quiet --no-checkout "${cfg.repository}" "$repository"
+      else
+        git -C "$repository" remote set-url origin "${cfg.repository}"
       fi
       git -C "$repository" -c core.hooksPath=/dev/null fetch --quiet --force origin "+refs/heads/$branch:refs/remotes/origin/$branch"
-      rev=$(git -C "$repository" rev-parse "refs/remotes/origin/$branch")
+      rev=$(git -C "$repository" rev-parse --verify "refs/remotes/origin/$branch^{commit}")
 
       GNUPGHOME=$(mktemp -d)
       export GNUPGHOME
@@ -92,6 +94,7 @@
       fi
 
       git -C "$repository" -c core.hooksPath=/dev/null -c advice.detachedHead=false checkout --quiet --force --detach "$rev"
+      git -C "$repository" -c core.hooksPath=/dev/null clean -ffdx --quiet
       cd ${stateDir}
       nixos-rebuild build --flake "$repository#${cfg.host}"
 
@@ -102,7 +105,8 @@
       if ! resolves; then
         restore "$rev switched but the system resolver answers no lookups"
       fi
-      echo "$rev" >"$deployed"
+      printf '%s\n' "$rev" >"$deployed.tmp"
+      mv -Tf "$deployed.tmp" "$deployed"
       echo "switched to $rev"
     '';
   };

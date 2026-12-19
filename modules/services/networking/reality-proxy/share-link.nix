@@ -4,9 +4,8 @@
   pkgs,
   ...
 }: let
-  inherit (builtins) readFile;
   inherit (lib.attrsets) mapAttrs;
-  inherit (lib.meta) getExe;
+  inherit (lib.meta) getExe getExe';
   inherit (lib.modules) mkIf;
 
   cfg = config.modules.services.realityProxy;
@@ -18,27 +17,24 @@
       })
     cfg.users);
 
-  serve =
-    pkgs.runCommandLocal "reality-profile-serve" {
+  fill = pkgs.writeText "reality-fill.jq" shared.fillProfile;
+
+  printLink =
+    pkgs.runCommandLocal "reality-link" {
       nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-      meta.mainProgram = "reality-profile-serve";
+      meta.mainProgram = "reality-link";
+
+      IP_BIN = getExe' pkgs.iproute2 "ip";
+      JQ_BIN = getExe pkgs.jq;
+      NFT_BIN = getExe pkgs.nftables;
+      QRENCODE_BIN = getExe pkgs.qrencode;
+      REALITY_SECRET_DIR = shared.secretDir;
+      REALITY_PROFILES = "${profiles}";
+      REALITY_FILL_JQ = "${fill}";
     } ''
       mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/reality-profile-serve" ${./serve.rs}
+      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/reality-link" ${./reality-link.rs}
     '';
-
-  printLink = pkgs.writeShellApplication {
-    name = "reality-link";
-    runtimeInputs = with pkgs; [coreutils gawk gnused iproute2 jq nftables qrencode];
-    text =
-      ''
-        dir=${shared.secretDir}
-        profiles=${profiles}
-        fill=${pkgs.writeText "reality-fill.jq" shared.fillProfile}
-        serve=${getExe serve}
-      ''
-      + readFile ./reality-link.sh;
-  };
 in
   mkIf cfg.enable {
     environment.systemPackages = [printLink];

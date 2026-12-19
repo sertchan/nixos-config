@@ -4,7 +4,7 @@
 
   inherit (config.modules.services) pihole;
 
-  t3Client.allowT3Code = true;
+  t3Client.allowedForwards = ["t3code"];
 in {
   imports = [
     ./system.nix
@@ -73,7 +73,19 @@ in {
           address = loopback;
           port = pihole.upstreamPort;
         };
-        dashboard.port = pihole.webPort;
+        localForwards = {
+          pihole = {
+            address = "10.53.0.80";
+            tunnelPort = 80;
+            targetPort = pihole.webPort;
+          };
+          t3code = {
+            address = "10.53.0.81";
+            tunnelPort = 3773;
+            targetPort = 3773;
+            restricted = true;
+          };
+        };
         users = {
           "Arda iPhone 13" = t3Client;
           "Arda iPad Pro 11-inch M5" = t3Client;

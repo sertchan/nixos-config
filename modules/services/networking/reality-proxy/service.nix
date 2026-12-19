@@ -3,12 +3,12 @@
   lib,
   ...
 }: let
-  inherit (builtins) attrNames attrValues listToAttrs match;
-  inherit (lib.attrsets) nameValuePair;
-  inherit (lib.lists) all any imap0;
+  inherit (builtins) attrNames attrValues length listToAttrs match;
+  inherit (lib.attrsets) mapAttrsToList nameValuePair;
+  inherit (lib.lists) all any imap0 unique;
   inherit (lib.modules) mkForce mkIf mkRemovedOptionModule mkRenamedOptionModule;
   inherit (lib.options) literalExpression mkEnableOption mkOption;
-  inherit (lib.types) attrsOf bool enum listOf nullOr port str submodule;
+  inherit (lib.types) attrsOf bool enum listOf port str submodule;
 
   cfg = config.modules.services.realityProxy;
   shared = import ./shared.nix {inherit config lib;};
@@ -21,16 +21,20 @@
   fingerprints = ["chrome" "edge" "firefox" "ios" "safari"];
   addressStrategies = ["prefer_ipv4" "prefer_ipv6" "ipv4_only" "ipv6_only"];
   clientName = "[A-Za-z0-9]([A-Za-z0-9 ._-]*[A-Za-z0-9])?";
+  forwardEndpoints = mapAttrsToList (_: fwd: "${fwd.address}:${toString fwd.tunnelPort}") cfg.localForwards;
 in {
   imports = [
     (mkRemovedOptionModule ["modules" "services" "wireguardServer"] ''
       Removed, because WireGuard has no obfuscation and DPI recognises its
-      handshake. Clients connect through modules.services.realityProxy, which
-      also leaves through zapret
+      handshake. Clients connect through modules.services.realityProxy
     '')
     (mkRemovedOptionModule ["modules" "services" "realityProxy" "camouflage"] ''
       Moved to each client, because devices imitate different sites. Set
       modules.services.realityProxy.users.<name>.sni instead
+    '')
+    (mkRemovedOptionModule ["modules" "services" "realityProxy" "dashboard"] ''
+      Replaced by modules.services.realityProxy.localForwards. Declare the
+      loopback service there
     '')
     (mkRenamedOptionModule ["modules" "services" "realityProxy" "probeCamouflage"] ["modules" "services" "realityProxy" "defaultSni"])
   ];
@@ -140,27 +144,41 @@ in {
       description = "IP address family preference sing-box uses when resolving outbound and client DNS lookups";
     };
 
-    dashboard = {
-      address = mkOption {
-        type = str;
-        default = "10.53.0.80";
-        description = ''
-          Address inside the tunnel that clients open over plain HTTP to reach the
-          loopback service named by modules.services.realityProxy.dashboard.port
+    localForwards = mkOption {
+      type = attrsOf (submodule {
+        options = {
+          address = mkOption {
+            type = str;
+            example = "10.53.0.80";
+            description = "Address inside the tunnel that clients dial over TCP to reach this loopback service";
+          };
 
-          The request never leaves the tunnel, so the Reality session encrypts it
-        '';
-      };
+          tunnelPort = mkOption {
+            type = port;
+            example = 80;
+            description = "TCP port clients dial on address inside the tunnel";
+          };
 
-      port = mkOption {
-        type = nullOr port;
-        default = null;
-        example = 8053;
-        description = ''
-          Loopback port served to clients at modules.services.realityProxy.dashboard.address
-          on port 80, or null to keep the dashboard closed to them
-        '';
-      };
+          targetPort = mkOption {
+            type = port;
+            example = 8053;
+            description = "Loopback TCP port on this host that receives the forwarded connection";
+          };
+
+          restricted = mkOption {
+            type = bool;
+            default = false;
+            description = "Allow only clients that name this forward in allowedForwards";
+          };
+        };
+      });
+      default = {};
+      description = ''
+        Loopback TCP services exposed inside the tunnel
+
+        Requests stay inside the encrypted Reality session and connect to
+        127.0.0.1 on targetPort
+      '';
     };
 
     users = mkOption {
@@ -170,10 +188,11 @@ in {
         ];
 
         options = {
-          allowT3Code = mkOption {
-            type = bool;
-            default = false;
-            description = "Allow this client to reach the local T3 Code server over TCP through the tunnel";
+          allowedForwards = mkOption {
+            type = listOf str;
+            default = [];
+            example = ["t3code"];
+            description = "Names of restricted entries in modules.services.realityProxy.localForwards this client may reach";
           };
 
           sni = mkOption {
@@ -239,6 +258,14 @@ in {
       {
         assertion = any (user: user.sni == cfg.defaultSni) (attrValues cfg.users);
         message = "modules.services.realityProxy.defaultSni is ${cfg.defaultSni}, which no client uses, so probes would have nowhere to go. Set it to the sni of a client";
+      }
+      {
+        assertion = all (user: all (fwd: cfg.localForwards ? ${fwd}) user.allowedForwards) (attrValues cfg.users);
+        message = "A client in modules.services.realityProxy.users names an unknown forward in allowedForwards. Declare it under modules.services.realityProxy.localForwards or remove it";
+      }
+      {
+        assertion = length forwardEndpoints == length (unique forwardEndpoints);
+        message = "Two entries in modules.services.realityProxy.localForwards share the same address and tunnelPort. Give each forward a distinct endpoint";
       }
     ];
 

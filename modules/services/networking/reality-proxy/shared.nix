@@ -2,9 +2,9 @@
   config,
   lib,
 }: let
-  inherit (builtins) attrNames attrValues head length replaceStrings;
+  inherit (builtins) attrNames attrValues elem head length replaceStrings;
   inherit (lib.attrsets) filterAttrs mapAttrsToList;
-  inherit (lib.lists) filter imap0 optionals sort unique;
+  inherit (lib.lists) concatMap filter imap0 optionals sort unique;
   inherit (lib.strings) toLower;
 
   cfg = config.modules.services.realityProxy;
@@ -29,10 +29,7 @@
   inherit (cfg) addressStrategy;
 
   dnsPort = 53;
-  httpPort = 80;
   tunnelResolver = "10.53.0.53";
-  t3CodeAddress = "10.53.0.81";
-  t3CodePort = 3773;
   firstDeviceOctet = 10;
 
   deviceAddress = index: "127.0.0.${toString (firstDeviceOctet + index)}";
@@ -75,8 +72,24 @@
   }: let
     reality = realityInbounds users;
     devices = attrNames users;
-    t3CodeUsers = filter (name: users.${name}.allowT3Code) devices;
     inners = reality.list;
+
+    forwardRules = concatMap (name: let
+      fwd = cfg.localForwards.${name};
+      allowedUsers = filter (user: elem name users.${user}.allowedForwards) devices;
+      baseRule = {
+        network = "tcp";
+        ip_cidr = ["${fwd.address}/32"];
+        port = [fwd.tunnelPort];
+        action = "route";
+        outbound = "direct";
+        override_address = loopback;
+        override_port = fwd.targetPort;
+      };
+    in
+      if fwd.restricted
+      then optionals (allowedUsers != []) [({auth_user = allowedUsers;} // baseRule)]
+      else [baseRule]) (attrNames cfg.localForwards);
 
     frontRules =
       [
@@ -210,29 +223,7 @@
             action = "hijack-dns";
           }
         ]
-        ++ optionals (cfg.dashboard.port != null) [
-          {
-            network = "tcp";
-            ip_cidr = ["${cfg.dashboard.address}/32"];
-            port = [httpPort];
-            action = "route";
-            outbound = "direct";
-            override_address = loopback;
-            override_port = cfg.dashboard.port;
-          }
-        ]
-        ++ optionals (t3CodeUsers != []) [
-          {
-            auth_user = t3CodeUsers;
-            network = "tcp";
-            ip_cidr = ["${t3CodeAddress}/32"];
-            port = [t3CodePort];
-            action = "route";
-            outbound = "direct";
-            override_address = loopback;
-            override_port = t3CodePort;
-          }
-        ]
+        ++ forwardRules
         ++ imap0 (index: name: {
           auth_user = [name];
           action = "resolve";

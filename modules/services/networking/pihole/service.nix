@@ -29,7 +29,7 @@ in {
     webPort = mkOption {
       type = port;
       default = 8053;
-      description = "Loopback port of the Pi-hole dashboard, reachable from this machine and through modules.services.realityProxy.dashboard";
+      description = "Loopback port of the Pi-hole dashboard, reachable from this machine and through modules.services.realityProxy.localForwards";
     };
 
     environmentFile = mkOption {

@@ -21,7 +21,7 @@
     if cfg.users == {}
     then {
       probe = {
-        allowT3Code = false;
+        allowedForwards = [];
         sni = cfg.defaultSni;
         fingerprint = "safari";
       };
@@ -34,10 +34,14 @@
 
   closedSettings = shared.mkSettings {
     secrets = testSecrets;
-    users = mapAttrs (_: user: user // {allowT3Code = false;}) testClients;
+    users = mapAttrs (_: user: user // {allowedForwards = [];}) testClients;
   };
   closedRules = json.generate "reality-closed-rules.json" closedSettings.route.rules;
-  clientPermissions = json.generate "reality-client-permissions.json" (mapAttrs (_: user: {inherit (user) allowT3Code;}) testClients);
+  forwardSpec = json.generate "reality-forwards.json" (mapAttrs (_: fwd: {
+      inherit (fwd) address tunnelPort targetPort restricted;
+    })
+    cfg.localForwards);
+  clientPermissions = json.generate "reality-client-permissions.json" (mapAttrs (_: user: {inherit (user) allowedForwards;}) testClients);
 
   profiles = json.generate "reality-clients-test.json" (mapAttrs (_: user:
       shared.mkClientProfile {
@@ -59,23 +63,28 @@
     ${utils.genJqSecretsReplacementSnippet testSettings "server.json"}
     SCRIPT
     sing-box check -c server.json
-    jq -e --slurpfile clients ${clientPermissions} --slurpfile closed ${closedRules} '
-      3773 as $port |
-      ($clients[0] | to_entries | map(select(.value.allowT3Code) | .key)) as $allowed |
+    jq -e --slurpfile forwards ${forwardSpec} --slurpfile clients ${clientPermissions} --slurpfile closed ${closedRules} '
       .route.rules as $rules |
-      ($rules | map(select(.override_port == $port))) as $routes |
+      ($forwards[0] | to_entries | map(select(.value.restricted))) as $restricted |
+      ($restricted | map(
+        .key as $name |
+        .value as $fwd |
+        ($clients[0] | to_entries | map(select(.value.allowedForwards | index($name) != null) | .key)) as $allowed |
+        if $allowed == [] then empty else {
+          auth_user: $allowed,
+          network: "tcp",
+          ip_cidr: ["\($fwd.address)/32"],
+          port: [$fwd.tunnelPort],
+          action: "route",
+          outbound: "direct",
+          override_address: "127.0.0.1",
+          override_port: $fwd.targetPort
+        } end
+      )) as $expectedRestricted |
+      ($rules | map(select(has("auth_user") and .action == "route"))) as $actualRestricted |
       $rules[-1] == {ip_is_private: true, action: "reject"} and
-      ($rules - $routes) == $closed[0] and
-      $routes == (if $allowed == [] then [] else [{
-        auth_user: $allowed,
-        network: "tcp",
-        ip_cidr: ["10.53.0.81/32"],
-        port: [$port],
-        action: "route",
-        outbound: "direct",
-        override_address: "127.0.0.1",
-        override_port: $port
-      }] end)
+      $actualRestricted == $expectedRestricted and
+      ($rules - $actualRestricted) == $closed[0]
     ' server.json >/dev/null
 
     for name in "''${clients[@]}"; do

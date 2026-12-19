@@ -5,7 +5,7 @@
   inherit (builtins) baseNameOf filter isPath map;
   inherit (lib.attrsets) attrValues;
   inherit (lib.modules) mkForce;
-  inherit (lib.strings) concatStringsSep hasPrefix;
+  inherit (lib.strings) escapeShellArgs hasPrefix;
 
   zapret2 = config.services.zapret2;
 
@@ -162,6 +162,6 @@ in {
     current=${currentDir}
     index=${addedIndex}
     name_file=${nameFile}
-    hostlists="${concatStringsSep " " hostlistNames}"
+    hostlists=(${escapeShellArgs hostlistNames})
   '';
 }

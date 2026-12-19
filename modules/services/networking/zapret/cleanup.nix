@@ -16,6 +16,7 @@
     text = ''
       ${shared.requireOwner}
       ${shared.shellPaths}
+      offline=${shared.offlineNetwork}
       activity_dir=${shared.activityDir}
       retention_days=${toString shared.retentionDays}
       idle_days=${toString shared.idleDays}
@@ -33,7 +34,12 @@
         netid=$(basename "$folder")
         folder_mtime=$(stat -c %Y "$folder")
         recorded=0
-        [ -s "$folder/activity" ] && recorded=$(cat "$folder/activity")
+        if [ -s "$folder/activity" ]; then
+          read -r recorded < "$folder/activity" || recorded=0
+          case "$recorded" in
+            "" | *[!0-9]*) recorded=0 ;;
+          esac
+        fi
 
         [ -e "$folder/$index" ] || : > "$folder/$index"
         [ -e "$folder/debug.log" ] || : > "$folder/debug.log"
@@ -41,7 +47,7 @@
         staged=$folder/$index.staged
         : > "$staged"
 
-        for list in $hostlists; do
+        for list in "''${hostlists[@]}"; do
           [ -f "$folder/$list" ] || continue
           gawk -v now="$now" -v cutoff="$domain_cutoff" -v list="$list" \
             -v indexfile="$folder/$index" -v logfile="$folder/debug.log" -v staged="$staged" '
@@ -105,7 +111,7 @@
 
         chmod 0600 "$folder"/*
 
-        if [ "$activity" -lt "$folder_cutoff" ] && [ "$(readlink -f "$folder")" != "$live" ]; then
+        if [ "$netid" != "$offline" ] && [ "$activity" -lt "$folder_cutoff" ] && [ "$(readlink -f "$folder")" != "$live" ]; then
           rm -rf "$folder"
           continue
         fi

@@ -4,20 +4,18 @@
   utils,
   ...
 }: let
-  inherit (builtins) bitAnd;
+  inherit (builtins) bitAnd bitOr;
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkAfter mkIf;
   inherit (lib.strings) concatMapStringsSep optionalString;
-  inherit (lib.trivial) fromHexString;
+  inherit (lib.trivial) fromHexString toHexString;
 
   cfg = config.modules.services.zapret;
   zapret2 = config.services.zapret2;
   shared = import ./shared.nix {inherit config lib;};
 
-  splitPacketFilter = direction:
-    if zapret2.firewall.maxPackets == null
-    then "ct direction ${direction}"
-    else "ct ${direction} packets $PKT";
+  inherit (shared) packetFilter;
+  splitFwmark = "0x${toHexString (bitOr (fromHexString zapret2.firewall.desyncFwmark) (fromHexString shared.splitCompletedMark))}";
 in
   mkIf cfg.enable {
     assertions = [
@@ -43,14 +41,14 @@ in
         ip6 daddr @local6 return
         meta mark & ${shared.splitCompletedMark} != 0 return
         meta l4proto tcp tcp dport $TCP_PORT meta mark & $DESYNC_MARK != 0 queue num ${toString shared.splitQueue} bypass
-        meta l4proto tcp tcp dport $TCP_PORT ${splitPacketFilter "original"} meta mark set meta mark | $DESYNC_MARK queue num ${toString shared.splitQueue} bypass
+        meta l4proto tcp tcp dport $TCP_PORT ${packetFilter "original"} meta mark set meta mark | $DESYNC_MARK queue num ${toString shared.splitQueue} bypass
       }
       chain split_pre {
         type filter hook prerouting priority -100; policy accept;
         ${optionalString (zapret2.firewall.interfaces != null) "iifname != $WAN return"}
         ip saddr @local4 return
         ip6 saddr @local6 return
-        meta mark & $DESYNC_MARK == 0 meta l4proto tcp tcp sport $TCP_PORT ${splitPacketFilter "reply"} queue num ${toString shared.splitQueue} bypass
+        meta mark & $DESYNC_MARK == 0 meta l4proto tcp tcp sport $TCP_PORT ${packetFilter "reply"} queue num ${toString shared.splitQueue} bypass
       }
     '';
 
@@ -66,7 +64,7 @@ in
               [
                 (getExe zapret2.package)
                 "--qnum=${toString shared.splitQueue}"
-                "--fwmark=${shared.splitCompletedMark}"
+                "--fwmark=${splitFwmark}"
               ]
               ++ shared.luaInit
               ++ [

@@ -27,6 +27,13 @@
   profileArgs = concatLists (intersperse ["--new"] hostlistFreeProfiles);
 in
   mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = zapret2.firewall.configureAutomatically && stellaQueue <= 65535;
+        message = "zapret Stella queue needs services.zapret2.firewall.configureAutomatically set and services.zapret2.firewall.queue below 65534";
+      }
+    ];
+
     users = {
       groups.${stellaGroup}.gid = stellaGid;
       users.seyhan.extraGroups = [stellaGroup];
@@ -50,6 +57,7 @@ in
       }
       chain stella_skip_hostlist {
         type filter hook postrouting priority 100; policy accept;
+        ${optionalString (zapret2.firewall.interfaces != null) "oifname != $WAN return"}
         ct mark & ${stellaConnectionMark} == 0 return
         meta l4proto tcp tcp dport $TCP_PORT ${packetFilter "original"} meta mark & $DESYNC_MARK == 0 meta mark set meta mark | $DESYNC_MARK
       }

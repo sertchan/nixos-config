@@ -40,7 +40,7 @@
 
       folder=$networks_dir/$netid
       mkdir -p "$folder"
-      for entry in $hostlists debug.log "$index"; do
+      for entry in "''${hostlists[@]}" debug.log "$index"; do
         [ -e "$folder/$entry" ] || : > "$folder/$entry"
       done
       printf '%s\n' "$label" > "$folder/$name_file"

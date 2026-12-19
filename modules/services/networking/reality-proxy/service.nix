@@ -137,10 +137,10 @@ in {
     addressStrategy = mkOption {
       type = enum addressStrategies;
       default =
-        if config.modules.services.ipv4Only.enable or false
+        if config.modules.profiles.turkTelekom.enable or false
         then "prefer_ipv4"
         else "prefer_ipv6";
-      defaultText = literalExpression ''if config.modules.services.ipv4Only.enable or false then "prefer_ipv4" else "prefer_ipv6"'';
+      defaultText = literalExpression ''if config.modules.profiles.turkTelekom.enable or false then "prefer_ipv4" else "prefer_ipv6"'';
       description = "IP address family preference sing-box uses when resolving outbound and client DNS lookups";
     };
 

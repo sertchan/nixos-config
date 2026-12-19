@@ -3,23 +3,50 @@
   lib,
   ...
 }: let
-  inherit (lib.modules) mkDefault mkIf;
-  inherit (lib.options) mkEnableOption;
+  inherit (lib.modules) mkDefault mkIf mkRemovedOptionModule;
+  inherit (lib.options) mkEnableOption mkOption;
+  inherit (lib.types) ints;
 
   cfg = config.modules.profiles.turkTelekom;
 in {
-  options.modules.profiles.turkTelekom.enable = mkEnableOption ''
-    ISP defaults for Turk Telekom lines
+  imports = [
+    (mkRemovedOptionModule ["modules" "services" "ipv4Only"] ''
+      Merged into modules.profiles.turkTelekom, because broken international IPv6
+      peering is part of the Turk Telekom profile. Enable modules.profiles.turkTelekom
+      instead
+    '')
+  ];
 
-    Enables DPI bypass through zapret and IPv4-first routing to avoid international
-    IPv6 detours. Line-rate upload shaping stays per-host under
-    modules.services.trafficShaping because plan speeds vary by subscription
-  '';
+  options.modules.profiles.turkTelekom = {
+    enable = mkEnableOption ''
+      ISP defaults for Turk Telekom lines
+
+      Enables DPI bypass through zapret and IPv4-first outbound routing while
+      keeping the IPv6 kernel stack and loopback alive for dual-stack listeners.
+      Line-rate upload shaping stays per-host under modules.services.trafficShaping
+      because plan speeds vary by subscription
+    '';
+
+    ipv6RouteTable = mkOption {
+      type = ints.positive;
+      default = 100;
+      description = "Routing table where NetworkManager places IPv6 routes so they stay out of the main table";
+    };
+  };
 
   config = mkIf cfg.enable {
-    modules.services = {
-      ipv4Only.enable = mkDefault true;
-      zapret.enable = mkDefault true;
+    modules.services.zapret.enable = mkDefault true;
+
+    networking = {
+      getaddrinfo.precedence = {
+        "::ffff:0:0/96" = 100;
+        "::1/128" = 50;
+        "::/0" = 40;
+        "2002::/16" = 30;
+        "::/96" = 20;
+      };
+
+      networkmanager.connectionConfig."ipv6.route-table" = cfg.ipv6RouteTable;
     };
   };
 }

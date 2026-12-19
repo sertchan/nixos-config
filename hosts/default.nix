@@ -12,7 +12,6 @@
     (modulePath + /profiles/turk-telekom.nix)
     (modulePath + /services/signed-upgrade)
     (modulePath + /services/stella)
-    (modulePath + /services/networking/ipv4-only.nix)
     (modulePath + /services/networking/pihole)
     (modulePath + /services/networking/wireshark.nix)
     (modulePath + /services/networking/zapret)

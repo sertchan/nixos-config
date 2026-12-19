@@ -7,7 +7,7 @@
 }: let
   inherit (lib.attrsets) optionalAttrs;
 
-  ipv4Only = osConfig.modules.services.ipv4Only.enable or false;
+  preferIPv4 = osConfig.modules.profiles.turkTelekom.enable or false;
 
   enablePref = {
     Value = true;
@@ -46,7 +46,7 @@ in {
           "network.http.http3.enable_0rtt" = enablePref;
           "security.tls.enable_0rtt_data" = enablePref;
         }
-        // optionalAttrs ipv4Only {
+        // optionalAttrs preferIPv4 {
           "network.dns.disableIPv6" = enablePref;
         };
     };

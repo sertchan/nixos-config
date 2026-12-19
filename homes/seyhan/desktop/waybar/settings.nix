@@ -9,6 +9,7 @@
   dev = osConfig.modules.device;
   sys = osConfig.modules.system;
 
+  hasWireless = dev.wirelessInterface != null;
   hasWired = dev.wiredInterface != null;
   hasCpuThermal = dev.cpuThermal.hwmonPath != null;
   pollingInterval = 1;
@@ -77,7 +78,7 @@ in {
         "group/connectivity" = horizontalGroup (
           ["tray"]
           ++ optionals hasWired ["network#2"]
-          ++ ["network"]
+          ++ optionals hasWireless ["network"]
           ++ optionals sys.bluetooth.enable ["bluetooth"]
         );
 
@@ -86,21 +87,6 @@ in {
           icon-size = 14;
           spacing = 2;
         };
-
-        network =
-          networkDefaults
-          // {
-            interface = dev.wirelessInterface;
-            format = "{icon}  {essid}";
-            format-linked = "󰤩  Connecting";
-            format-icons = [
-              "󰤯"
-              "󰤟"
-              "󰤢"
-              "󰤥"
-              "󰤨"
-            ];
-          };
 
         "group/system" = horizontalGroup (
           optionals hasCpuThermal ["temperature"]
@@ -154,6 +140,22 @@ in {
           critical-threshold = criticalThreshold;
           format = "󰏈  {temperatureC}°C";
         };
+      }
+      // optionalAttrs hasWireless {
+        network =
+          networkDefaults
+          // {
+            interface = dev.wirelessInterface;
+            format = "{icon}  {essid}";
+            format-linked = "󰤩  Connecting";
+            format-icons = [
+              "󰤯"
+              "󰤟"
+              "󰤢"
+              "󰤥"
+              "󰤨"
+            ];
+          };
       }
       // optionalAttrs hasWired {
         "network#2" =

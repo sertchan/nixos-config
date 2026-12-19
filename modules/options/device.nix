@@ -35,15 +35,16 @@ in {
     };
 
     wirelessInterface = mkOption {
-      type = str;
+      type = nullOr str;
+      default = null;
       example = "wlp0s20f3";
       description = ''
         Name of the wireless interface under
         networking.usePredictableInterfaceNames
 
         The name comes from where the card sits on the bus, so it survives a
-        reboot. DPI bypass rules and the bar both read it. It has no default,
-        so a host that leaves it out fails to evaluate
+        reboot. DPI bypass rules and the bar both read it. Use null on a
+        machine with no wireless radio
       '';
     };
 

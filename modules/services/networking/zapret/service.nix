@@ -5,8 +5,8 @@
   pkgs,
   ...
 }: let
+  inherit (builtins) filter;
   inherit (lib.attrsets) genAttrs;
-  inherit (lib.lists) optional;
   inherit (lib.meta) getExe';
   inherit (lib.modules) mkForce mkIf;
   inherit (lib.options) mkEnableOption;
@@ -15,10 +15,19 @@
   zapret2 = config.services.zapret2;
   dev = config.modules.device;
   shared = import ./shared.nix {inherit config lib;};
+
+  interfaces = filter (iface: iface != null) [dev.wirelessInterface dev.wiredInterface];
 in {
   options.modules.services.zapret.enable = mkEnableOption "the zapret2 DPI bypass";
 
   config = mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = interfaces != [];
+        message = "modules.services.zapret needs at least one network interface. Set modules.device.wirelessInterface or modules.device.wiredInterface";
+      }
+    ];
+
     environment.systemPackages = [zapret2.package];
 
     users = {
@@ -37,7 +46,7 @@ in {
       enable = true;
       files = options.services.zapret2.files.default ++ [shared.strategy];
       firewall = {
-        interfaces = [dev.wirelessInterface] ++ optional (dev.wiredInterface != null) dev.wiredInterface;
+        inherit interfaces;
         tcpPorts = [80 443];
         udpPorts = [];
       };

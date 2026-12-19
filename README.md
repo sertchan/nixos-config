@@ -46,8 +46,9 @@ Home Manager runs as a NixOS module, so system and my user environment come out 
 
 - [`flake.nix`](flake.nix) declares two inputs and delegates everything else:
   `outputs = inputs: import ./nix {inherit inputs;};`. The actual output definitions live under [`nix/`](nix)
-- [`nix/`](nix) holds all Nix code and configs: flake outputs (`checks`, `fmt`, `lint`, `rust`, `shell`, git hooks),
-  `treefmt.toml`, `statix.toml`, plus [`nix/hosts/`](nix/hosts), [`nix/modules/`](nix/modules) and [`nix/homes/`](nix/homes)
+- [`nix/`](nix) holds all Nix code split into four folders: [`nix/flake/`](nix/flake) (checks, formatter,
+  Rust builder, dev shell, git hooks, `treefmt.toml`, `statix.toml`), [`nix/hosts/`](nix/hosts),
+  [`nix/modules/`](nix/modules) and [`nix/homes/`](nix/homes), wired by [`nix/default.nix`](nix/default.nix)
 - [`nix/hosts/default.nix`](nix/hosts/default.nix) is the device registry and the only file that imports from
   [`nix/modules/`](nix/modules), grouped into `core`, `services`, `profiles`, `desktop` and `hardware`.
   `modules/options/device.nix` comes first, since both the `modules/` and `homes/` trees read it
@@ -56,7 +57,7 @@ Home Manager runs as a NixOS module, so system and my user environment come out 
 - [`nix/homes/`](nix/homes) maps `modules.system.mainUser` to its matching directory when present.
   See: [`nix/homes/seyhan/README.md`](nix/homes/seyhan/README.md)
 - [`rust/`](rust) holds every Rust helper and repo tool (Edition 2024, `#![forbid(unsafe_code)]`, zero crates):
-  `lib`, `desktop`, `networking`, `signed-upgrade`, `stella` and `repo`, all built through [`nix/rust.nix`](nix/rust.nix)
+  `lib`, `desktop`, `networking`, `signed-upgrade`, `stella` and `repo`, all built through [`nix/flake/rust.nix`](nix/flake/rust.nix)
 
 ## License
 

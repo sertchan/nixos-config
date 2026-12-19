@@ -1,0 +1,66 @@
+{
+  config,
+  lib,
+  ...
+}: let
+  inherit (lib.modules) mkDefault mkIf;
+  inherit (lib.options) mkEnableOption mkOption;
+  inherit (lib.types) str;
+
+  cfg = config.modules.services.stella;
+
+  mib = 1024 * 1024;
+  socketDefaultBufferBytes = mib;
+  nofileSoft = "65536";
+  nofileHard = "524288";
+in {
+  options.modules.services.stella = {
+    enable = mkEnableOption ''
+      host tuning, file descriptor limits, hardware telemetry and DPI tagging for Stella scans
+
+      Enables hostMetrics by default and pairs with modules.services.zapret when both are active
+    '';
+
+    user = mkOption {
+      type = str;
+      description = "User account that runs Stella scans and receives elevated file descriptor limits and DPI group membership";
+    };
+  };
+
+  config = mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = config.users.users ? ${cfg.user};
+        message = "modules.services.stella.user names ${cfg.user}, which is not a user. Set it to an existing user";
+      }
+    ];
+
+    modules.services.hostMetrics.enable = mkDefault true;
+
+    boot.kernel.sysctl = {
+      "net.ipv4.ip_local_port_range" = "10240 65535";
+      "net.ipv4.ip_local_reserved_ports" = "40000-44095";
+      "net.core.rmem_default" = socketDefaultBufferBytes;
+      "net.core.wmem_default" = socketDefaultBufferBytes;
+      "net.core.netdev_max_backlog" = 16384;
+      "kernel.task_delayacct" = 1;
+    };
+
+    security.pam.loginLimits = [
+      {
+        domain = cfg.user;
+        type = "soft";
+        item = "nofile";
+        value = nofileSoft;
+      }
+      {
+        domain = cfg.user;
+        type = "hard";
+        item = "nofile";
+        value = nofileHard;
+      }
+    ];
+
+    systemd.settings.Manager.DefaultLimitNOFILE = "${nofileSoft}:${nofileHard}";
+  };
+}

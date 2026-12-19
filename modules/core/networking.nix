@@ -4,22 +4,12 @@
   mib = 1024 * 1024;
   maxSocketBufferBytes = 16 * mib;
   unsentQueueBytes = 64 * 1024;
-  smallQueueBytes = 256 * 1024;
-  ipv6BypassTable = 100;
 in {
   networking = {
-    getaddrinfo.precedence = {
-      "::ffff:0:0/96" = 100;
-      "::1/128" = 50;
-      "::/0" = 40;
-      "2002::/16" = 30;
-      "::/96" = 20;
-    };
     nftables.enable = mkDefault true;
     networkmanager = {
       enable = true;
       wifi.macAddress = "stable-ssid";
-      connectionConfig."ipv6.route-table" = ipv6BypassTable;
     };
   };
 
@@ -51,7 +41,7 @@ in {
       "net.ipv4.tcp_ecn" = 1;
       "net.ipv4.tcp_slow_start_after_idle" = 0;
       "net.ipv4.tcp_notsent_lowat" = unsentQueueBytes;
-      "net.ipv4.tcp_limit_output_bytes" = smallQueueBytes;
+      "net.ipv4.tcp_fastopen" = 3;
       "net.ipv4.tcp_thin_linear_timeouts" = 1;
       "net.ipv4.tcp_mtu_probing" = 1;
       "net.ipv4.tcp_fin_timeout" = 15;

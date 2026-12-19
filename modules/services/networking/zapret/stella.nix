@@ -10,6 +10,7 @@
   inherit (lib.modules) mkAfter mkIf;
 
   cfg = config.modules.services.zapret;
+  stella = config.modules.services.stella or {enable = false;};
   zapret2 = config.services.zapret2;
   shared = import ./shared.nix {inherit config lib;};
 
@@ -28,7 +29,7 @@
 
   profileArgs = concatLists (intersperse ["--new"] hostlistFreeProfiles);
 in
-  mkIf cfg.enable {
+  mkIf (cfg.enable && stella.enable) {
     assertions = [
       {
         assertion = zapret2.firewall.configureAutomatically && stellaQueue <= 65535;
@@ -38,7 +39,7 @@ in
 
     users = {
       groups.${stellaGroup}.gid = stellaGid;
-      users.seyhan.extraGroups = [stellaGroup];
+      users.${stella.user}.extraGroups = [stellaGroup];
     };
 
     environment.sessionVariables.STELLA_GROUP = stellaGroup;

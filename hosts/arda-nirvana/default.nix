@@ -1,9 +1,9 @@
 {config, ...}: let
   loopback = "127.0.0.1";
   endpoint = "seyhan.mooo.com";
+  user = "seyhan";
 
   inherit (config.modules.services) pihole;
-  inherit (config.users.users) seyhan;
 
   t3Client = {
     allowT3Code = true;
@@ -26,20 +26,28 @@ in {
       wiredInterface = "enp6s0";
     };
 
+    profiles.turkTelekom.enable = true;
+
     services = {
-      hostMetrics.enable = true;
+      stella = {
+        enable = true;
+        inherit user;
+      };
+      wireshark = {
+        enable = true;
+        users = [user];
+      };
       signedUpgrade = {
         enable = true;
         repository = "https://github.com/sertchan/nixos-config.git";
         fingerprint = "74D1EBA78DFCCE3A9E5933A425BB04A414B35B1C";
-        operator = seyhan.name;
+        operator = user;
       };
-      zapret.enable = true;
       pihole = {
         enable = true;
         hiddenDomains = ["\\.arpa$"];
         localLists = {
-          directory = "${seyhan.home}/sertchan/stella/lists";
+          directory = "${config.users.users.${user}.home}/sertchan/stella/lists";
           files = map (list: "adblock/${list}.txt") [
             "ads"
             "tracking"

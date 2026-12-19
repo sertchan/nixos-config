@@ -11,9 +11,13 @@
   bluetooth = modulePath + /hardware/bluetooth.nix;
   intelGpu = modulePath + /hardware/intel-gpu.nix;
 
+  turkTelekom = modulePath + /profiles/turk-telekom.nix;
+
   coredump = modulePath + /services/coredump.nix;
   hostMetrics = modulePath + /services/host-metrics;
   signedUpgrade = modulePath + /services/signed-upgrade;
+  stella = modulePath + /services/stella.nix;
+  ipv4Only = modulePath + /services/networking/ipv4-only.nix;
   pihole = modulePath + /services/networking/pihole;
   wireshark = modulePath + /services/networking/wireshark.nix;
   zapret = modulePath + /services/networking/zapret;
@@ -40,9 +44,13 @@ in {
       bluetooth
       intelGpu
 
+      turkTelekom
+
       coredump
       hostMetrics
       signedUpgrade
+      stella
+      ipv4Only
       pihole
       wireshark
       zapret

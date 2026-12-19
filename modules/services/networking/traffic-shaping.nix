@@ -8,24 +8,24 @@
   inherit (lib.meta) getExe getExe';
   inherit (lib.modules) mkIf mkRenamedOptionModule;
   inherit (lib.options) mkEnableOption mkOption;
-  inherit (lib.strings) escapeShellArg;
-  inherit (lib.types) ints str;
+  inherit (lib.strings) escapeShellArg optionalString;
+  inherit (lib.types) ints nullOr str;
 
   cfg = config.modules.services.trafficShaping;
 
   device = "sys-subsystem-net-devices-${utils.escapeSystemdPath cfg.interface}.device";
   tc = getExe' pkgs.iproute2 "tc";
   frameBytes = 1514;
-  flowQueuePackets = 300;
-  bucketWaitMs = 300;
+
+  peakArgs = optionalString (cfg.peakKbit != null) " peakrate ${toString cfg.peakKbit}kbit mtu ${toString frameBytes}";
 
   apply = pkgs.writeShellApplication {
     name = "traffic-shaping-apply";
     runtimeInputs = [pkgs.iproute2];
     text = ''
       dev=${escapeShellArg cfg.interface}
-      tc qdisc replace dev "$dev" root handle 1: tbf rate ${toString cfg.uploadKbit}kbit burst ${toString cfg.burstBytes} peakrate ${toString cfg.peakKbit}kbit mtu ${toString frameBytes} latency ${toString bucketWaitMs}ms
-      tc qdisc replace dev "$dev" parent 1:1 fq flow_limit ${toString flowQueuePackets}
+      tc qdisc replace dev "$dev" root handle 1: tbf rate ${toString cfg.uploadKbit}kbit burst ${toString cfg.burstBytes}${peakArgs} latency ${toString cfg.latencyMs}ms
+      tc qdisc replace dev "$dev" parent 1:1 fq flow_limit ${toString cfg.flowLimit}
     '';
   };
 in {
@@ -62,26 +62,50 @@ in {
 
     burstBytes = mkOption {
       type = ints.positive;
-      example = 3000000;
+      example = 2500000;
       description = "Bucket size in bytes, smaller than the burst the ISP lets through before it starts dropping";
     };
 
     peakKbit = mkOption {
+      type = nullOr ints.positive;
+      default = null;
+      example = 36000;
+      description = "Highest rate in kbit/s while the bucket holds tokens, or null for single-rate shaping without a peak cap";
+    };
+
+    latencyMs = mkOption {
       type = ints.positive;
-      example = 38000;
-      description = "Highest rate in kbit/s while the bucket holds tokens, below the rate the line takes without loss";
+      default = 300;
+      description = "Maximum milliseconds a packet may wait in the token bucket queue before being dropped";
+    };
+
+    flowLimit = mkOption {
+      type = ints.positive;
+      default = 300;
+      description = "Maximum packets held per flow inside the child fq scheduler";
+    };
+
+    tcpSmallQueueBytes = mkOption {
+      type = nullOr ints.positive;
+      default = 256 * 1024;
+      description = "Cap for net.ipv4.tcp_limit_output_bytes while shaping narrow uplinks, or null to keep the kernel default";
     };
   };
 
   config = mkIf cfg.enable {
     assertions = [
       {
-        assertion = cfg.peakKbit > cfg.uploadKbit;
-        message = "modules.services.trafficShaping.peakKbit is not above uploadKbit, so the bucket could never be spent faster than it refills. Raise peakKbit";
+        assertion = cfg.peakKbit == null || cfg.peakKbit > cfg.uploadKbit;
+        message = "modules.services.trafficShaping.peakKbit is not above uploadKbit, so the bucket could never be spent faster than it refills. Raise peakKbit or set it to null";
       }
     ];
 
-    boot.kernelModules = ["sch_tbf" "sch_fq"];
+    boot = {
+      kernelModules = ["sch_tbf" "sch_fq"];
+      kernel.sysctl = mkIf (cfg.tcpSmallQueueBytes != null) {
+        "net.ipv4.tcp_limit_output_bytes" = cfg.tcpSmallQueueBytes;
+      };
+    };
 
     systemd.services.traffic-shaping = {
       description = "Shape uploads on ${cfg.interface} with a token bucket and fq";

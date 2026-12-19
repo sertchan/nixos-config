@@ -9,10 +9,6 @@
   mib = 1024 * 1024;
   dirtyBackgroundBytes = 64 * mib;
   dirtyBytes = 256 * mib;
-  socketDefaultBufferBytes = mib;
-  nofileSoft = "65536";
-  nofileHard = "524288";
-  user = config.users.users.seyhan.name;
 in {
   imports = [(modulesPath + "/installer/scan/not-detected.nix")];
 
@@ -46,13 +42,6 @@ in {
       "vm.dirty_background_bytes" = dirtyBackgroundBytes;
       "vm.dirty_bytes" = dirtyBytes;
       "vm.vfs_cache_pressure" = 50;
-      "net.ipv4.ip_local_port_range" = "10240 65535";
-      "net.ipv4.ip_local_reserved_ports" = "40000-44095";
-      "net.core.rmem_default" = socketDefaultBufferBytes;
-      "net.core.wmem_default" = socketDefaultBufferBytes;
-      "net.core.netdev_max_backlog" = 16384;
-      "net.ipv4.tcp_fastopen" = 3;
-      "kernel.task_delayacct" = 1;
     };
     tmp.useTmpfs = true;
   };
@@ -68,25 +57,7 @@ in {
     memoryPercent = 100;
   };
 
-  security.pam.loginLimits = [
-    {
-      domain = user;
-      type = "soft";
-      item = "nofile";
-      value = nofileSoft;
-    }
-    {
-      domain = user;
-      type = "hard";
-      item = "nofile";
-      value = nofileHard;
-    }
-  ];
-
-  systemd = {
-    settings.Manager.DefaultLimitNOFILE = "${nofileSoft}:${nofileHard}";
-    tmpfiles.settings."10-intel-pstate"."/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost".w.argument = "1";
-  };
+  systemd.tmpfiles.settings."10-intel-pstate"."/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost".w.argument = "1";
 
   fileSystems = {
     "/" = {
@@ -105,6 +76,22 @@ in {
   };
 
   nix.settings.max-jobs = 4;
+
+  modules.device = {
+    cpuThermal.hwmonPath = "/sys/devices/platform/coretemp.0/hwmon";
+    outputs = ''
+      output "eDP-1" {
+          off
+          mode "1920x1080@60.001"
+          scale 1.2
+      }
+      output "HDMI-A-1" {
+          mode "1920x1080@74.973"
+          transform "normal"
+          position x=1280 y=0
+      }
+    '';
+  };
 
   nixpkgs.hostPlatform = mkDefault "x86_64-linux";
   hardware.cpu.intel.updateMicrocode = mkDefault config.hardware.enableRedistributableFirmware;

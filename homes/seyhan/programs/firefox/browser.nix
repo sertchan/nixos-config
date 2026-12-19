@@ -1,8 +1,14 @@
 {
   config,
+  lib,
+  osConfig,
   pkgs,
   ...
 }: let
+  inherit (lib.attrsets) optionalAttrs;
+
+  ipv4Only = osConfig.modules.services.ipv4Only.enable or false;
+
   enablePref = {
     Value = true;
     Status = "default";
@@ -35,12 +41,15 @@ in {
       HardwareAcceleration = true;
       EncryptedMediaExtensions.Enabled = true;
       DefaultDownloadDirectory = config.xdg.userDirs.download;
-      Preferences = {
-        "network.dns.disableIPv6" = enablePref;
-        "network.http.http3.enable" = enablePref;
-        "network.http.http3.enable_0rtt" = enablePref;
-        "security.tls.enable_0rtt_data" = enablePref;
-      };
+      Preferences =
+        {
+          "network.http.http3.enable" = enablePref;
+          "network.http.http3.enable_0rtt" = enablePref;
+          "security.tls.enable_0rtt_data" = enablePref;
+        }
+        // optionalAttrs ipv4Only {
+          "network.dns.disableIPv6" = enablePref;
+        };
     };
   };
 }

@@ -26,7 +26,7 @@
   keepAliveIdle = "45s";
   keepAliveInterval = "15s";
   dnsSniffTimeout = "50ms";
-  addressStrategy = "prefer_ipv4";
+  inherit (cfg) addressStrategy;
 
   dnsPort = 53;
   httpPort = 80;

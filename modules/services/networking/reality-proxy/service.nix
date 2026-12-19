@@ -18,6 +18,7 @@
   goGarbagePercent = "200";
   taskCeiling = 512;
   fingerprints = ["chrome" "edge" "firefox" "ios" "safari"];
+  addressStrategies = ["prefer_ipv4" "prefer_ipv6" "ipv4_only" "ipv6_only"];
   clientName = "[A-Za-z0-9]([A-Za-z0-9 ._-]*[A-Za-z0-9])?";
 in {
   imports = [
@@ -126,6 +127,16 @@ in {
         default = 53;
         description = "Port of modules.services.realityProxy.handshakeResolver.address";
       };
+    };
+
+    addressStrategy = mkOption {
+      type = enum addressStrategies;
+      default =
+        if config.modules.services.ipv4Only.enable or false
+        then "prefer_ipv4"
+        else "prefer_ipv6";
+      defaultText = literalExpression ''if config.modules.services.ipv4Only.enable or false then "prefer_ipv4" else "prefer_ipv6"'';
+      description = "IP address family preference sing-box uses when resolving outbound and client DNS lookups";
     };
 
     dashboard = {

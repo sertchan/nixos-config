@@ -44,20 +44,14 @@ Home Manager runs as a NixOS module, so system and my user environment come out 
 
 ## Repository structure
 
-- [`flake.nix`](flake.nix) declares two inputs and delegates everything else:
-  `outputs = inputs: import ./nix {inherit inputs;};`. The actual output definitions live under [`nix/`](nix)
-- [`nix/`](nix) holds all Nix code split into four folders: [`nix/flake/`](nix/flake) (checks, formatter,
-  Rust builder, dev shell, git hooks, `treefmt.toml`, `statix.toml`), [`nix/hosts/`](nix/hosts),
-  [`nix/modules/`](nix/modules) and [`nix/homes/`](nix/homes), wired by [`nix/default.nix`](nix/default.nix)
-- [`nix/hosts/default.nix`](nix/hosts/default.nix) is the device registry and the only file that imports from
-  [`nix/modules/`](nix/modules), grouped into `core`, `services`, `profiles`, `desktop` and `hardware`.
-  `modules/options/device.nix` comes first, since both the `modules/` and `homes/` trees read it
-- [`nix/modules/`](nix/modules) is split into `core`, `desktop`, `hardware`, `options`, `profiles` and `services`.
-  See: [`nix/modules/README.md`](nix/modules/README.md)
-- [`nix/homes/`](nix/homes) maps `modules.system.mainUser` to its matching directory when present.
-  See: [`nix/homes/seyhan/README.md`](nix/homes/seyhan/README.md)
-- [`rust/`](rust) holds every Rust helper and repo tool (Edition 2024, `#![forbid(unsafe_code)]`, zero crates):
-  `lib`, `desktop`, `networking`, `signed-upgrade`, `stella` and `repo`, all built through [`nix/flake/rust.nix`](nix/flake/rust.nix)
+| Path | Role |
+| --- | --- |
+| [`flake.nix`](flake.nix) | Declares inputs and delegates to [`nix/`](nix) |
+| [`nix/flake/`](nix/flake) | Checks, formatter, Rust builder, dev shell and git hooks |
+| [`nix/hosts/`](nix/hosts) | Machine registry and host facts (`arda-nirvana`) |
+| [`nix/modules/`](nix/modules) | NixOS modules ([index](nix/modules/README.md)) |
+| [`nix/homes/`](nix/homes) | Home Manager trees per user ([index](nix/homes/seyhan/README.md)) |
+| [`rust/`](rust) | Edition 2024 Rust helpers and repo tools (`lib`, `desktop`, `networking`, `signed-upgrade`, `stella`, `repo`) |
 
 ## License
 

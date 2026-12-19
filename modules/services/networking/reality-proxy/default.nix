@@ -2,8 +2,8 @@
   imports = [
     ./service.nix
     ./keys.nix
-    ./link-script.nix
+    ./share-link.nix
     ./checks.nix
-    ./own-site.nix
+    ./nginx.nix
   ];
 }

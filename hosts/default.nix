@@ -17,7 +17,7 @@
   wireshark = modulePath + /services/networking/wireshark.nix;
   zapret = modulePath + /services/networking/zapret;
   realityProxy = modulePath + /services/networking/reality-proxy;
-  uploadShaper = modulePath + /services/networking/upload-shaper.nix;
+  trafficShaping = modulePath + /services/networking/traffic-shaping.nix;
 
   homeManager = inputs.home-manager.nixosModules.home-manager;
   homes = ../homes;
@@ -45,7 +45,7 @@ in {
       wireshark
       zapret
       realityProxy
-      uploadShaper
+      trafficShaping
 
       ./arda-nirvana
     ];

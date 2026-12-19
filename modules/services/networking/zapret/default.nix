@@ -2,9 +2,9 @@
   imports = [
     ./service.nix
     ./profiles.nix
-    ./splitter.nix
+    ./tcp-split.nix
     ./stella.nix
-    ./network-folders.nix
+    ./per-network-state.nix
     ./cleanup.nix
     ./checks.nix
   ];

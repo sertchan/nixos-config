@@ -5,11 +5,11 @@
   utils,
   ...
 }: let
-  inherit (lib.modules) mkIf;
+  inherit (lib.modules) mkIf mkRenamedOptionModule;
   inherit (lib.options) mkEnableOption mkOption;
   inherit (lib.types) ints str;
 
-  cfg = config.modules.services.uploadShaper;
+  cfg = config.modules.services.trafficShaping;
 
   device = "sys-subsystem-net-devices-${utils.escapeSystemdPath cfg.interface}.device";
   tc = "${pkgs.iproute2}/bin/tc";
@@ -17,13 +17,21 @@
   flowQueuePackets = 300;
   bucketWaitMs = 300;
 
-  apply = pkgs.writeShellScript "upload-shaper-apply" ''
+  apply = pkgs.writeShellScript "traffic-shaping-apply" ''
     set -eu
     ${tc} qdisc replace dev ${cfg.interface} root handle 1: tbf rate ${toString cfg.uploadKbit}kbit burst ${toString cfg.burstBytes} peakrate ${toString cfg.peakKbit}kbit mtu ${toString frameBytes} latency ${toString bucketWaitMs}ms
     ${tc} qdisc replace dev ${cfg.interface} parent 1:1 fq flow_limit ${toString flowQueuePackets}
   '';
 in {
-  options.modules.services.uploadShaper = {
+  imports = map (option: mkRenamedOptionModule ["modules" "services" "uploadShaper" option] ["modules" "services" "trafficShaping" option]) [
+    "enable"
+    "interface"
+    "uploadKbit"
+    "burstBytes"
+    "peakKbit"
+  ];
+
+  options.modules.services.trafficShaping = {
     enable = mkEnableOption ''
       a token bucket on the uplink interface that copies the ISP's upload policer
       with a margin, with fq under it
@@ -63,13 +71,13 @@ in {
     assertions = [
       {
         assertion = cfg.peakKbit > cfg.uploadKbit;
-        message = "modules.services.uploadShaper.peakKbit is not above uploadKbit, so the bucket could never be spent faster than it refills. Raise peakKbit";
+        message = "modules.services.trafficShaping.peakKbit is not above uploadKbit, so the bucket could never be spent faster than it refills. Raise peakKbit";
       }
     ];
 
     boot.kernelModules = ["sch_tbf" "sch_fq"];
 
-    systemd.services.upload-shaper = {
+    systemd.services.traffic-shaping = {
       description = "Shape uploads on ${cfg.interface} with a token bucket and fq";
       bindsTo = [device];
       after = [device];

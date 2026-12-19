@@ -37,7 +37,7 @@
           ];
         };
       };
-      uploadShaper = {
+      trafficShaping = {
         enable = true;
         interface = "wlp0s20f3";
         uploadKbit = 19000;
@@ -47,7 +47,7 @@
       realityProxy = {
         enable = true;
         endpoint = "seyhan.mooo.com";
-        ownSite.enable = true;
+        website.enable = true;
         probeCamouflage = config.modules.services.realityProxy.endpoint;
         clientResolver = {
           address = "127.0.0.1";

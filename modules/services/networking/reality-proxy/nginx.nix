@@ -4,12 +4,13 @@
   pkgs,
   ...
 }: let
-  inherit (lib.modules) mkIf;
+  inherit (lib.modules) mkIf mkRenamedOptionModule;
   inherit (lib.options) mkEnableOption mkOption;
   inherit (lib.types) port;
 
   cfg = config.modules.services.realityProxy;
-  site = cfg.ownSite;
+  site = cfg.website;
+  prefix = ["modules" "services" "realityProxy"];
 
   loopback = "127.0.0.1";
   plainPort = 80;
@@ -18,7 +19,7 @@
 
   fontFile = "comic-neue-bold.woff2";
 
-  page = pkgs.runCommand "reality-own-site" {nativeBuildInputs = [pkgs.woff2];} ''
+  page = pkgs.runCommand "reality-website" {nativeBuildInputs = [pkgs.woff2];} ''
     mkdir $out
     cp ${./site/index.html} $out/index.html
     cp ${pkgs.comic-neue}/share/fonts/truetype/ComicNeue-Bold.ttf font.ttf
@@ -26,7 +27,9 @@
     cp font.woff2 $out/${fontFile}
   '';
 in {
-  options.modules.services.realityProxy.ownSite = {
+  imports = map (option: mkRenamedOptionModule (prefix ++ ["ownSite" option]) (prefix ++ ["website" option])) ["enable" "port"];
+
+  options.modules.services.realityProxy.website = {
     enable = mkEnableOption ''
       a small site of this machine for modules.services.realityProxy.endpoint, so
       clients whose camouflage is the endpoint borrow a handshake whose name,
@@ -48,7 +51,7 @@ in {
     assertions = [
       {
         assertion = site.port != plainPort;
-        message = "modules.services.realityProxy.ownSite.port is ${toString plainPort}, which the site already uses for the ACME challenge. Pick another port";
+        message = "modules.services.realityProxy.website.port is ${toString plainPort}, which the site already uses for the ACME challenge. Pick another port";
       }
     ];
 

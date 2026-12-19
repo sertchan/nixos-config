@@ -162,10 +162,10 @@
           reality = {
             enabled = true;
             handshake =
-              if cfg.ownSite.enable && inner.camouflage == cfg.endpoint
+              if cfg.website.enable && inner.camouflage == cfg.endpoint
               then {
                 server = loopback;
-                server_port = cfg.ownSite.port;
+                server_port = cfg.website.port;
               }
               else {
                 server = inner.camouflage;

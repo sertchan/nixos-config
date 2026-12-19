@@ -27,18 +27,33 @@ fn save_bytes_atomic(dst: &Path, data: &[u8]) -> std::io::Result<()> {
         return Ok(());
     }
     let staged = PathBuf::from(format!("{}.new", dst.display()));
+    if let Ok(meta) = fs::symlink_metadata(&staged) {
+        if meta.file_type().is_symlink() {
+            return Err(std::io::Error::other(format!(
+                "refusing symlink staging path {}",
+                staged.display()
+            )));
+        }
+        let _ = fs::remove_file(&staged);
+    }
     let result = OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(&staged)
-        .and_then(|mut file| file.write_all(data));
+        .and_then(|mut file| {
+            file.write_all(data)?;
+            file.sync_all()
+        });
     if let Err(err) = result {
         let _ = fs::remove_file(&staged);
         return Err(err);
     }
-    fs::rename(&staged, dst)
+    if let Err(err) = fs::rename(&staged, dst) {
+        let _ = fs::remove_file(&staged);
+        return Err(err);
+    }
+    Ok(())
 }
 
 fn save_cache(dst: &Path) -> std::io::Result<()> {
@@ -46,21 +61,26 @@ fn save_cache(dst: &Path) -> std::io::Result<()> {
         .args(["-c", UNBOUND_CONFIG, "dump_cache"])
         .output()?;
     if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
         return Err(std::io::Error::other(format!(
-            "unbound-control dump_cache exited with {}",
-            out.status
+            "unbound-control dump_cache exited with {}: {}",
+            out.status,
+            stderr.trim()
         )));
     }
     save_bytes_atomic(dst, &out.stdout)
 }
 
 fn load_cache(src: &Path) -> std::io::Result<()> {
-    let meta = match fs::metadata(src) {
-        Ok(m) if m.is_file() && m.len() > 0 => m,
-        _ => return Ok(()),
+    let file = match File::open(src) {
+        Ok(file) => file,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err),
     };
-    let _ = meta;
-    let file = File::open(src)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() == 0 {
+        return Ok(());
+    }
     let status = Command::new(UNBOUND_CONTROL_BIN)
         .args(["-c", UNBOUND_CONFIG, "load_cache"])
         .stdin(Stdio::from(file))

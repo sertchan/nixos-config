@@ -46,6 +46,8 @@ const FTL_UNIT: &str = match option_env!("FTL_UNIT") {
     None => "pihole-ftl.service",
 };
 
+const MAX_HTTP_BYTES: u64 = 16 * 1024 * 1024;
+
 fn url_encode(input: &str) -> String {
     let mut out = String::with_capacity(input.len() * 2);
     for byte in input.bytes() {
@@ -130,7 +132,16 @@ fn parse_http_response(raw: &[u8]) -> std::io::Result<HttpResponse> {
             {
                 chunked = true;
             } else if k.eq_ignore_ascii_case("content-length") {
-                content_length = v.trim().parse().ok();
+                let parsed: usize = v
+                    .trim()
+                    .parse()
+                    .map_err(|_| std::io::Error::other("invalid Content-Length header"))?;
+                if let Some(prev) = content_length
+                    && prev != parsed
+                {
+                    return Err(std::io::Error::other("conflicting Content-Length headers"));
+                }
+                content_length = Some(parsed);
             }
         }
     }
@@ -169,6 +180,9 @@ fn http_request(
 
     let mut req = format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n");
     if let Some(token) = sid {
+        if token.contains(['\r', '\n']) {
+            return Err(std::io::Error::other("invalid session token characters"));
+        }
         let _ = write!(req, "sid: {token}\r\n");
     }
     if let Some(body) = json_body {
@@ -185,7 +199,10 @@ fn http_request(
     stream.flush()?;
 
     let mut raw = Vec::new();
-    stream.read_to_end(&mut raw)?;
+    stream.take(MAX_HTTP_BYTES + 1).read_to_end(&mut raw)?;
+    if raw.len() as u64 > MAX_HTTP_BYTES {
+        return Err(std::io::Error::other("HTTP response exceeded size limit"));
+    }
     parse_http_response(&raw)
 }
 
@@ -336,14 +353,25 @@ fn reconcile() -> std::io::Result<()> {
         let pid_out = Command::new(SYSTEMCTL_BIN)
             .args(["show", "--property", "MainPID", "--value", FTL_UNIT])
             .output()?;
+        if !pid_out.status.success() {
+            return Err(std::io::Error::other(format!(
+                "systemctl show {FTL_UNIT} exited with {}",
+                pid_out.status
+            )));
+        }
         if let Ok(pid) = String::from_utf8_lossy(&pid_out.stdout)
             .trim()
             .parse::<u32>()
             && pid > 0
         {
-            let _ = Command::new(KILL_BIN)
+            let sig = Command::new(KILL_BIN)
                 .args(["-s", "SIGRTMIN", &pid.to_string()])
-                .status();
+                .status()?;
+            if !sig.success() {
+                return Err(std::io::Error::other(format!(
+                    "failed to signal {FTL_UNIT} pid {pid}"
+                )));
+            }
         }
     }
 
@@ -417,6 +445,14 @@ mod tests {
         let parsed_chunked = parse_http_response(chunked).unwrap();
         assert_eq!(parsed_chunked.status, 200);
         assert_eq!(parsed_chunked.body, b"hello world");
+
+        assert!(parse_http_response(b"HTTP/1.1 200 OK\r\nContent-Length: nope\r\n\r\n").is_err());
+        assert!(
+            parse_http_response(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab"
+            )
+            .is_err()
+        );
     }
 
     #[test]

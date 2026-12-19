@@ -38,7 +38,14 @@ fn main() {
         .output()
     {
         Ok(out) if out.status.success() => out,
-        _ => process::exit(1),
+        Ok(out) => {
+            eprintln!("systemctl show {FTL_UNIT} exited with {}", out.status);
+            process::exit(1);
+        }
+        Err(err) => {
+            eprintln!("failed to query {FTL_UNIT} MainPID: {err}");
+            process::exit(1);
+        }
     };
 
     if let Some(pid) = parse_main_pid(&String::from_utf8_lossy(&out.stdout)) {

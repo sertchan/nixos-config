@@ -6,6 +6,7 @@ pkgs.writeShellApplication {
     pkgs.alejandra
     pkgs.statix
     pkgs.deadnix
+    pkgs.shellcheck
     pkgs.stylua
   ];
   text = ''
@@ -14,8 +15,9 @@ pkgs.writeShellApplication {
 
     mapfile -t stagedNix < <(git diff --cached --name-only --diff-filter=ACMR -- '*.nix')
     mapfile -t stagedLua < <(git diff --cached --name-only --diff-filter=ACMR -- '*.lua')
+    mapfile -t stagedSh < <(git diff --cached --name-only --diff-filter=ACMR -- '*.sh')
 
-    if [ ''${#stagedNix[@]} -eq 0 ] && [ ''${#stagedLua[@]} -eq 0 ]; then
+    if [ ''${#stagedNix[@]} -eq 0 ] && [ ''${#stagedLua[@]} -eq 0 ] && [ ''${#stagedSh[@]} -eq 0 ]; then
       exit 0
     fi
 
@@ -29,6 +31,10 @@ pkgs.writeShellApplication {
 
     if [ ''${#stagedLua[@]} -gt 0 ]; then
       stylua --check "''${stagedLua[@]}" || fail=1
+    fi
+
+    if [ ''${#stagedSh[@]} -gt 0 ]; then
+      shellcheck -s bash -e SC2154 "''${stagedSh[@]}" || fail=1
     fi
 
     if [ "$fail" -ne 0 ]; then

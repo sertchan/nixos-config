@@ -118,8 +118,13 @@ in
     stella-rapl = mkRustTest "stella-rapl" "${self}/modules/services/stella/rapl.rs";
     stella-perf = mkRustTest "stella-perf" "${self}/modules/services/stella/perf.rs";
     stella-turbostat = mkRustTest "stella-turbostat" "${self}/modules/services/stella/turbostat.rs";
+    reality-keys = mkRustTest "reality-keys" "${self}/modules/services/networking/reality-proxy/keys.rs";
     reality-serve = mkRustTest "reality-serve" "${self}/modules/services/networking/reality-proxy/serve.rs";
+    unbound-cache = mkRustTest "unbound-cache" "${self}/modules/services/networking/pihole/cache.rs";
+    traffic-shaping = mkRustTest "traffic-shaping" "${self}/modules/services/networking/traffic-shaping.rs";
     zapret-cleanup = mkRustTest "zapret-cleanup" "${self}/modules/services/networking/zapret/cleanup.rs";
+    zapret-network-select = mkRustTest "zapret-network-select" "${self}/modules/services/networking/zapret/network-select.rs";
+    zapret-network-dispatcher = mkRustTest "zapret-network-dispatcher" "${self}/modules/services/networking/zapret/network-dispatcher.rs";
     lint = mkCheck "lint" [pkgs.statix] "statix check ${self}";
     dead-code = mkCheck "dead-code" [pkgs.deadnix] "deadnix --fail ${self}";
     no-comments = mkCheck "no-comments" [pkgs.gnugrep] ''

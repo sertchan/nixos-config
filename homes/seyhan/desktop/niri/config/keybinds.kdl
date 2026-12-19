@@ -30,31 +30,31 @@ binds {
         spawn "prismlauncher"
     }
     XF86AudioRaiseVolume allow-when-locked=true {
-        spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05+ -l 1.0"
+        spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "0.05+" "-l" "1.0"
     }
     XF86AudioLowerVolume allow-when-locked=true {
-        spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05-"
+        spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "0.05-"
     }
     XF86AudioMute allow-when-locked=true {
-        spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+        spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"
     }
     XF86AudioMicMute allow-when-locked=true {
-        spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"
+        spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SOURCE@" "toggle"
     }
     XF86AudioPlay allow-when-locked=true {
-        spawn-sh "playerctl play-pause"
+        spawn "playerctl" "play-pause"
     }
     XF86AudioPause allow-when-locked=true {
-        spawn-sh "playerctl play-pause"
+        spawn "playerctl" "play-pause"
     }
     XF86AudioStop allow-when-locked=true {
-        spawn-sh "playerctl stop"
+        spawn "playerctl" "stop"
     }
     XF86AudioPrev allow-when-locked=true {
-        spawn-sh "playerctl previous"
+        spawn "playerctl" "previous"
     }
     XF86AudioNext allow-when-locked=true {
-        spawn-sh "playerctl next"
+        spawn "playerctl" "next"
     }
     XF86MonBrightnessUp allow-when-locked=true {
         spawn "brightnessctl" "--class=backlight" "set" "+10%"

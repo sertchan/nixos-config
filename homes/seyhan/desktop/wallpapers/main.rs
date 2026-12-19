@@ -1,6 +1,6 @@
 use std::fs::File;
 use std::io::Read;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -41,19 +41,27 @@ fn daemon_ready() -> bool {
         .is_ok_and(|status| status.success())
 }
 
-fn start_daemon() {
+fn start_daemon(daemon: &mut Option<Child>) {
+    if let Some(child) = daemon.as_mut() {
+        if matches!(child.try_wait(), Ok(Some(_)) | Err(_)) {
+            *daemon = None;
+        }
+    }
+
     if daemon_ready() {
         return;
     }
 
-    if Command::new(AWWW_DAEMON)
+    match Command::new(AWWW_DAEMON)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .is_err()
     {
-        eprintln!("awww-daemon failed to start");
-        return;
+        Ok(child) => *daemon = Some(child),
+        Err(_) => {
+            eprintln!("awww-daemon failed to start");
+            return;
+        }
     }
 
     for _ in 0..DAEMON_POLL_LIMIT {
@@ -66,8 +74,8 @@ fn start_daemon() {
     eprintln!("awww-daemon answered no query before the wait ran out");
 }
 
-fn show(wallpaper: &str) {
-    start_daemon();
+fn show(wallpaper: &str, daemon: &mut Option<Child>) {
+    start_daemon(daemon);
 
     let shown = Command::new(AWWW)
         .arg("img")
@@ -105,8 +113,9 @@ fn main() {
         return;
     }
 
+    let mut daemon = None;
     let mut current = (entropy() % wallpapers.len() as u64) as usize;
-    show(wallpapers[current]);
+    show(wallpapers[current], &mut daemon);
 
     if wallpapers.len() < 2 {
         return;
@@ -115,11 +124,9 @@ fn main() {
     loop {
         sleep(ROTATE_EVERY);
 
-        let last = current;
-        while current == last {
-            current = (entropy() % wallpapers.len() as u64) as usize;
-        }
+        let step = 1 + (entropy() % (wallpapers.len() - 1) as u64) as usize;
+        current = (current + step) % wallpapers.len();
 
-        show(wallpapers[current]);
+        show(wallpapers[current], &mut daemon);
     }
 }

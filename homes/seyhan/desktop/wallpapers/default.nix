@@ -24,13 +24,14 @@
   wallpaperDaemon =
     pkgs.runCommandLocal "wallpaper-daemon" {
       nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+      meta.mainProgram = "wallpaper-daemon";
 
       AWWW = getExe pkgs.awww;
       AWWW_DAEMON = getExe' pkgs.awww "awww-daemon";
       WALLPAPERS = concatStringsSep "\n" wallpapers;
     } ''
       mkdir -p $out/bin
-      rustc -O -C strip=symbols --edition 2021 -o $out/bin/wallpaper-daemon ${./main.rs}
+      rustc -O -D warnings -C strip=symbols --edition 2021 -o $out/bin/wallpaper-daemon ${./main.rs}
     '';
 in {
   assertions = [

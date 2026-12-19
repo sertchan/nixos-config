@@ -49,6 +49,22 @@ in {
       description = "Loopback port Unbound answers Pi-hole on";
     };
 
+    upstream = {
+      host = mkOption {
+        type = str;
+        default = "cloudflare-dns.com";
+        example = "dns.quad9.net";
+        description = "TLS server name verified on the upstream DNS over TLS resolver";
+      };
+
+      addresses = mkOption {
+        type = listOf str;
+        default = ["1.1.1.1" "1.0.0.1"];
+        example = ["9.9.9.9" "149.112.112.112"];
+        description = "Upstream DNS over TLS resolver IP addresses Unbound forwards to on port 853";
+      };
+    };
+
     lists = mkOption {
       type = listOf str;
       default = [];

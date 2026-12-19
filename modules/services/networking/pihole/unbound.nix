@@ -18,8 +18,6 @@
   workerThreads = 2;
   tcpIdleMs = 120000;
   outgoingTcpSlots = 32;
-  cloudflareName = "cloudflare-dns.com";
-  cloudflareAddresses = ["1.1.1.1" "1.0.0.1"];
 
   unboundConfig = "/etc/unbound/unbound.conf";
   cacheDump = "${unbound.stateDir}/cache.dump";
@@ -86,7 +84,7 @@ in {
           {
             name = ".";
             forward-tls-upstream = true;
-            forward-addr = map (address: "${address}@853#${cloudflareName}") cloudflareAddresses;
+            forward-addr = map (address: "${address}@853#${cfg.upstream.host}") cfg.upstream.addresses;
           }
         ];
       };

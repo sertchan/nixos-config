@@ -4,8 +4,7 @@
 in {
   nixosConfigurations = import ../hosts {inherit inputs;};
   checks.${system} = import ./checks.nix {
-    inherit pkgs;
-    inherit (inputs) self;
+    inherit inputs pkgs;
   };
   devShells.${system}.default = import ./shell.nix {inherit pkgs;};
   formatter.${system} = import ./fmt.nix {inherit pkgs;};

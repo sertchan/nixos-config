@@ -61,4 +61,4 @@ Home Manager runs as a NixOS module, so system and my user environment come out 
 
 ## License
 
-[GPL-3.0](LICENSE)
+[AGPL-3.0](LICENSE)

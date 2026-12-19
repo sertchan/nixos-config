@@ -80,8 +80,6 @@
 
   nvmeExporter = mkRustTool "hostmetrics-nvme" ./nvme.rs {
     SMARTCTL_BIN = getExe' pkgs.smartmontools "smartctl";
-    JQ_BIN = getExe pkgs.jq;
-    NVME_JQ = "${./nvme.jq}";
     HOSTMETRICS_DIR = hostmetricsDir;
     METRICS_DIR = metricsDir;
   };

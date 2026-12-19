@@ -4,9 +4,8 @@
   pkgs,
   ...
 }: let
-  inherit (builtins) readFile;
   inherit (lib.lists) optionals;
-  inherit (lib.meta) getExe;
+  inherit (lib.meta) getExe getExe';
   inherit (lib.modules) mkForce mkIf;
   inherit (lib.strings) concatLines;
 
@@ -21,28 +20,36 @@
   hasLocalLists = local.directory != null;
   localBind.BindReadOnlyPaths = mkIf hasLocalLists ["${local.directory}:${localMount}"];
   declaredLists = pkgs.writeText "pihole-lists" (concatLines (map (list: list.url) ftl.lists));
-  refreshLists = pkgs.writeShellApplication {
-    name = "pihole-gravity-refresh";
-    runtimeInputs = [ftl.piholePackage pkgs.procps pkgs.systemd];
-    text = ''
-      pihole -g
-      pid=$(systemctl show --property MainPID --value ${ftlUnit})
-      if [ "''${pid:-0}" -gt 0 ]; then
-        kill -s SIGRTMIN "$pid"
-      fi
+
+  mkRustTool = name: src: extraEnv:
+    pkgs.runCommandLocal name (
+      {
+        nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+        meta.mainProgram = name;
+      }
+      // extraEnv
+    ) ''
+      mkdir -p "$out/bin"
+      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/${name}" ${src}
     '';
+
+  refreshLists = mkRustTool "pihole-gravity-refresh" ./gravity.rs {
+    PIHOLE_BIN = getExe' ftl.piholePackage "pihole";
+    SYSTEMCTL_BIN = getExe' pkgs.systemd "systemctl";
+    KILL_BIN = getExe' pkgs.procps "kill";
+    FTL_UNIT = ftlUnit;
   };
 
-  reconcileLists = pkgs.writeShellApplication {
-    name = "pihole-lists";
-    runtimeInputs = with pkgs; [coreutils curl gnugrep jq procps systemd ftl.piholePackage];
-    text =
-      ''
-        api=http://127.0.0.1:${toString cfg.webPort}/api
-        cli_pw=${ftl.configDirectory}/cli_pw
-        declared=${declaredLists}
-      ''
-      + readFile ./lists.sh;
+  reconcileLists = mkRustTool "pihole-lists" ./lists.rs {
+    CURL_BIN = getExe pkgs.curl;
+    JQ_BIN = getExe pkgs.jq;
+    PIHOLE_BIN = getExe' ftl.piholePackage "pihole";
+    SYSTEMCTL_BIN = getExe' pkgs.systemd "systemctl";
+    KILL_BIN = getExe' pkgs.procps "kill";
+    PIHOLE_API = "http://127.0.0.1:${toString cfg.webPort}/api";
+    PIHOLE_CLI_PW = "${ftl.configDirectory}/cli_pw";
+    PIHOLE_DECLARED_LISTS = "${declaredLists}";
+    FTL_UNIT = ftlUnit;
   };
 
   sandbox =

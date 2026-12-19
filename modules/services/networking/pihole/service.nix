@@ -155,6 +155,7 @@ in {
       AmbientCapabilities = mkForce [""];
       CapabilityBoundingSet = mkForce [""];
       KeyringMode = "private";
+      Nice = -5;
       PrivateIPC = true;
       PrivateUsers = true;
       ProtectClock = true;

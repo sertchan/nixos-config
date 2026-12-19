@@ -14,8 +14,12 @@
   servedStaleSeconds = 86400;
   shortestHoldSeconds = 3600;
   staleReplySeconds = 30;
+  negativeCacheSeconds = 60;
+  workerThreads = 2;
+  tcpIdleMs = 120000;
+  outgoingTcpSlots = 32;
   cloudflareName = "cloudflare-dns.com";
-  cloudflareAddresses = ["1.1.1.1" "1.0.0.1" "2606:4700:4700::1111" "2606:4700:4700::1001"];
+  cloudflareAddresses = ["1.1.1.1" "1.0.0.1"];
 
   unboundConfig = "/etc/unbound/unbound.conf";
   cacheDump = "${unbound.stateDir}/cache.dump";
@@ -48,6 +52,18 @@ in {
         server = {
           interface = map (address: "${address}@${toString cfg.upstreamPort}") loopbacks;
           access-control = map (address: "${address} allow") loopbacks;
+          num-threads = workerThreads;
+          so-reuseport = true;
+          msg-cache-slabs = workerThreads;
+          rrset-cache-slabs = workerThreads;
+          infra-cache-slabs = workerThreads;
+          key-cache-slabs = workerThreads;
+          msg-cache-size = "16m";
+          rrset-cache-size = "32m";
+          outgoing-num-tcp = outgoingTcpSlots;
+          tcp-idle-timeout = tcpIdleMs;
+          edns-tcp-keepalive = true;
+          minimal-responses = true;
           hide-identity = true;
           hide-version = true;
           harden-dnssec-stripped = true;
@@ -58,6 +74,7 @@ in {
           serve-expired-reply-ttl = staleReplySeconds;
           serve-expired-client-timeout = 0;
           cache-min-ttl = shortestHoldSeconds;
+          cache-max-negative-ttl = negativeCacheSeconds;
           aggressive-nsec = true;
           deny-any = true;
         };
@@ -77,6 +94,7 @@ in {
       AmbientCapabilities = mkForce [""];
       CapabilityBoundingSet = mkForce [""];
       KeyringMode = "private";
+      Nice = -5;
       PrivateIPC = true;
       PrivateUsers = true;
       RemoveIPC = true;

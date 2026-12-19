@@ -8,7 +8,6 @@
   inherit (lib.meta) getExe getExe';
   inherit (lib.modules) mkIf mkRenamedOptionModule;
   inherit (lib.options) mkEnableOption mkOption;
-  inherit (lib.strings) escapeShellArg optionalString;
   inherit (lib.types) ints nullOr str;
 
   cfg = config.modules.services.trafficShaping;
@@ -17,17 +16,26 @@
   tc = getExe' pkgs.iproute2 "tc";
   frameBytes = 1514;
 
-  peakArgs = optionalString (cfg.peakKbit != null) " peakrate ${toString cfg.peakKbit}kbit mtu ${toString frameBytes}";
+  apply =
+    pkgs.runCommandLocal "traffic-shaping-apply" {
+      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+      meta.mainProgram = "traffic-shaping-apply";
 
-  apply = pkgs.writeShellApplication {
-    name = "traffic-shaping-apply";
-    runtimeInputs = [pkgs.iproute2];
-    text = ''
-      dev=${escapeShellArg cfg.interface}
-      tc qdisc replace dev "$dev" root handle 1: tbf rate ${toString cfg.uploadKbit}kbit burst ${toString cfg.burstBytes}${peakArgs} latency ${toString cfg.latencyMs}ms
-      tc qdisc replace dev "$dev" parent 1:1 fq flow_limit ${toString cfg.flowLimit}
+      TC_BIN = tc;
+      TS_INTERFACE = cfg.interface;
+      TS_UPLOAD_KBIT = toString cfg.uploadKbit;
+      TS_BURST_BYTES = toString cfg.burstBytes;
+      TS_PEAK_KBIT =
+        if cfg.peakKbit != null
+        then toString cfg.peakKbit
+        else "";
+      TS_FRAME_BYTES = toString frameBytes;
+      TS_LATENCY_MS = toString cfg.latencyMs;
+      TS_FLOW_LIMIT = toString cfg.flowLimit;
+    } ''
+      mkdir -p "$out/bin"
+      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/traffic-shaping-apply" ${./traffic-shaping.rs}
     '';
-  };
 in {
   imports = map (option: mkRenamedOptionModule ["modules" "services" "uploadShaper" option] ["modules" "services" "trafficShaping" option]) [
     "enable"

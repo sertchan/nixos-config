@@ -21,6 +21,7 @@
     if cfg.users == {}
     then {
       probe = {
+        allowT3Code = false;
         camouflage = cfg.probeCamouflage;
         fingerprint = "safari";
       };
@@ -30,6 +31,13 @@
     secrets = testSecrets;
     users = testClients;
   };
+
+  closedSettings = shared.mkSettings {
+    secrets = testSecrets;
+    users = mapAttrs (_: user: user // {allowT3Code = false;}) testClients;
+  };
+  closedRules = json.generate "reality-closed-rules.json" closedSettings.route.rules;
+  clientPermissions = json.generate "reality-client-permissions.json" testClients;
 
   profiles = json.generate "reality-clients-test.json" (mapAttrs (_: user:
       shared.mkClientProfile {
@@ -51,6 +59,24 @@
     ${utils.genJqSecretsReplacementSnippet testSettings "server.json"}
     SCRIPT
     sing-box check -c server.json
+    jq -e --slurpfile clients ${clientPermissions} --slurpfile closed ${closedRules} '
+      3773 as $port |
+      ($clients[0] | to_entries | map(select(.value.allowT3Code) | .key)) as $allowed |
+      .route.rules as $rules |
+      ($rules | map(select(.override_port == $port))) as $routes |
+      $rules[-1] == {ip_is_private: true, action: "reject"} and
+      ($rules - $routes) == $closed[0] and
+      $routes == (if $allowed == [] then [] else [{
+        auth_user: $allowed,
+        network: "tcp",
+        ip_cidr: ["10.53.0.81/32"],
+        port: [$port],
+        action: "route",
+        outbound: "direct",
+        override_address: "127.0.0.1",
+        override_port: $port
+      }] end)
+    ' server.json >/dev/null
 
     for name in "''${clients[@]}"; do
       jq --arg name "$name" --arg uuid "$(cat "${testSecrets}/users/$name")" \

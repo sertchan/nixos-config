@@ -61,9 +61,11 @@
         dashboard.port = config.modules.services.pihole.webPort;
         users = {
           "Arda iPhone 13" = {
+            allowT3Code = true;
             camouflage = config.modules.services.realityProxy.endpoint;
           };
           "Arda iPad Pro 11-inch M5" = {
+            allowT3Code = true;
             camouflage = config.modules.services.realityProxy.endpoint;
           };
           "Arda Galaxy Tab S9 Ultra" = {

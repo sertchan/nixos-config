@@ -27,6 +27,7 @@
   dnsPort = 53;
   httpPort = 80;
   tunnelResolver = "10.53.0.53";
+  t3CodePort = 3773;
   firstDeviceOctet = 10;
 
   deviceAddress = index: "127.0.0.${toString (firstDeviceOctet + index)}";
@@ -69,6 +70,7 @@
   }: let
     reality = realityInbounds users;
     devices = attrNames users;
+    t3CodeUsers = filter (name: users.${name}.allowT3Code) devices;
     inners = reality.list;
 
     frontRules =
@@ -204,6 +206,18 @@
             outbound = "direct";
             override_address = loopback;
             override_port = cfg.dashboard.port;
+          }
+        ]
+        ++ optionals (t3CodeUsers != []) [
+          {
+            auth_user = t3CodeUsers;
+            network = "tcp";
+            ip_cidr = ["10.53.0.81/32"];
+            port = [t3CodePort];
+            action = "route";
+            outbound = "direct";
+            override_address = loopback;
+            override_port = t3CodePort;
           }
         ]
         ++ imap0 (index: name: {

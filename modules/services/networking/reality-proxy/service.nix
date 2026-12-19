@@ -8,7 +8,7 @@
   inherit (lib.lists) all any imap0;
   inherit (lib.modules) mkForce mkIf mkRemovedOptionModule;
   inherit (lib.options) literalExpression mkEnableOption mkOption;
-  inherit (lib.types) attrsOf enum listOf nullOr port str submodule;
+  inherit (lib.types) attrsOf bool enum listOf nullOr port str submodule;
 
   cfg = config.modules.services.realityProxy;
   shared = import ./shared.nix {inherit config lib;};
@@ -146,7 +146,7 @@ in {
         example = 8053;
         description = ''
           Loopback port served to clients at modules.services.realityProxy.dashboard.address
-          on port 80, or null to keep every service of this machine closed to them
+          on port 80, or null to keep the dashboard closed to them
         '';
       };
     };
@@ -154,6 +154,12 @@ in {
     users = mkOption {
       type = attrsOf (submodule {
         options = {
+          allowT3Code = mkOption {
+            type = bool;
+            default = false;
+            description = "Allow this client to reach the local T3 Code server over TCP through the tunnel";
+          };
+
           camouflage = mkOption {
             type = str;
             default = "www.google.com";

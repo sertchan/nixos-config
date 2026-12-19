@@ -34,7 +34,6 @@
       RUNTIME_PM_ON_AC = "on";
       RUNTIME_PM_ON_BAT = "auto";
       NMI_WATCHDOG = 0;
-      RESTORE_DEVICE_STATE_ON_STARTUP = 1;
     };
   };
 }

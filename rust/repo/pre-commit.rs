@@ -21,7 +21,7 @@ const STATIX_BIN: &str = match option_env!("STATIX_BIN") {
 
 const STATIX_CONFIG: &str = match option_env!("STATIX_CONFIG") {
     Some(v) => v,
-    None => "nix/statix.toml",
+    None => "nix/flake/statix.toml",
 };
 
 const DEADNIX_BIN: &str = match option_env!("DEADNIX_BIN") {

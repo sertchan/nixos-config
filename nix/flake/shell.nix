@@ -4,10 +4,7 @@
 }: let
   inherit (pkgs.lib.meta) getExe;
 
-  lint = import ./lint.nix {inherit pkgs rust;};
-  preCommit = import ./pre-commit.nix {inherit lint pkgs rust;};
-  commitMsg = import ./commit-msg.nix {inherit lint pkgs rust;};
-  prePush = import ./pre-push.nix {inherit lint pkgs rust;};
+  inherit (import ./hooks.nix {inherit pkgs rust;}) lint preCommit commitMsg prePush;
 in
   pkgs.mkShellNoCC {
     name = "nixos-config";

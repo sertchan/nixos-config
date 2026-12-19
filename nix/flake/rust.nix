@@ -1,6 +1,6 @@
 let
   edition = "2024";
-  rustRoot = ../rust;
+  rustRoot = ../../rust;
   jsonSrc = rustRoot + "/lib/json.rs";
   resolveSrc = src:
     if builtins.isPath src

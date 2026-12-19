@@ -11,7 +11,7 @@
 
   inherit (inputs) self;
 
-  lintBin = import ./lint.nix {inherit pkgs rust;};
+  lintBin = (import ./hooks.nix {inherit pkgs rust;}).lint;
   jsonLib = rust.mkJsonLib pkgs;
 
   mkCheck = name: nativeBuildInputs: script:
@@ -193,7 +193,7 @@ in
     zapret-cleanup = mkRustTest "zapret-cleanup" "networking/zapret/cleanup.rs";
     zapret-network-select = mkRustTest "zapret-network-select" "networking/zapret/network-select.rs";
     zapret-network-dispatcher = mkRustTest "zapret-network-dispatcher" "networking/zapret/network-dispatcher.rs";
-    lint = mkCheck "lint" [pkgs.statix] "statix check -c ${self}/nix/statix.toml ${self}";
+    lint = mkCheck "lint" [pkgs.statix] "statix check -c ${self}/nix/flake/statix.toml ${self}";
     dead-code = mkCheck "dead-code" [pkgs.deadnix] "deadnix --fail ${self}";
     repo-policy = mkCheck "repo-policy" [] "${getExe lintBin} sources ${self}";
     secrets = mkCheck "secrets" [pkgs.gitleaks] "gitleaks dir --no-banner --redact ${self}";

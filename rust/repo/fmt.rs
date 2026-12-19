@@ -16,7 +16,7 @@ const GIT_BIN: &str = match option_env!("GIT_BIN") {
 
 const TREEFMT_CONFIG: &str = match option_env!("TREEFMT_CONFIG") {
     Some(v) => v,
-    None => "nix/treefmt.toml",
+    None => "nix/flake/treefmt.toml",
 };
 
 const TOOL_PATH: &str = match option_env!("TOOL_PATH") {

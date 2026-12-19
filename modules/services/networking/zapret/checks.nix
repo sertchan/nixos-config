@@ -5,7 +5,8 @@
   ...
 }: let
   inherit (lib.meta) getExe;
-  inherit (lib.strings) concatStringsSep optionalString;
+  inherit (lib.modules) mkIf;
+  inherit (lib.strings) concatStringsSep;
 
   cfg = config.modules.services.zapret;
   zapret2 = config.services.zapret2;
@@ -17,9 +18,7 @@
   '';
 
   strategyCheck = pkgs.runCommand "zapret-strategy-test" {nativeBuildInputs = [pkgs.util-linux pkgs.nftables];} ''
-    ${optionalString cfg.enable ''
-      unshare --user --map-current-user --net --keep-caps nft --check --file ${firewallRules}
-    ''}
+    unshare --user --map-current-user --net --keep-caps nft --check --file ${firewallRules}
     unshare --user --map-current-user --net --keep-caps \
       setpriv --bounding-set=-setuid,-setgid --inh-caps=-setuid,-setgid --ambient-caps=-setuid,-setgid \
       ${getExe zapret2.package} --intercept=0 \
@@ -28,8 +27,10 @@
     touch "$out"
   '';
 in {
-  system = {
-    build.zapretStrategyTest = strategyCheck;
-    checks = [strategyCheck];
+  config = mkIf cfg.enable {
+    system = {
+      build.zapretStrategyTest = strategyCheck;
+      checks = [strategyCheck];
+    };
   };
 }

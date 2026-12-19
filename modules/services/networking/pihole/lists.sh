@@ -1,6 +1,8 @@
+curl_opts=(--silent --show-error --connect-timeout 5 --max-time 15)
+
 ready=0
 for _ in $(seq 60); do
-  if curl -s -o /dev/null "$api/auth" && [ -s "$cli_pw" ]; then
+  if curl --silent --connect-timeout 2 --max-time 5 -o /dev/null "$api/auth" && [ -s "$cli_pw" ]; then
     ready=1
     break
   fi
@@ -13,21 +15,25 @@ if [ "$ready" -ne 1 ]; then
 fi
 
 sid=$(jq -n --rawfile password "$cli_pw" '{password: ($password | rtrimstr("\n"))}' |
-  curl -sS --fail -X POST "$api/auth" --data @- | jq -er '.session.sid // empty')
+  curl "${curl_opts[@]}" --fail -X POST "$api/auth" --data @- | jq -er '.session.sid // empty')
+
+header_file=$(mktemp)
+printf 'header = "sid: %s"\n' "$sid" >"$header_file"
 
 logout() {
-  curl -sS -X DELETE "$api/auth" -H "sid: $sid" >/dev/null || true
+  curl "${curl_opts[@]}" -X DELETE "$api/auth" -K "$header_file" >/dev/null || true
+  rm -f "$header_file"
 }
 trap logout EXIT
 
-present=$(curl -sS --fail "$api/lists?type=block" -H "sid: $sid" | jq -r '.lists[].address')
+present=$(curl "${curl_opts[@]}" --fail "$api/lists?type=block" -K "$header_file" | jq -r '.lists[].address')
 changed=0
 
 while IFS= read -r address; do
   [ -n "$address" ] || continue
   grep -Fxq -- "$address" "$declared" && continue
   encoded=$(printf '%s' "$address" | jq -sRr @uri)
-  curl -sS --fail -X DELETE "$api/lists/$encoded?type=block" -H "sid: $sid" >/dev/null
+  curl "${curl_opts[@]}" --fail -X DELETE "$api/lists/$encoded?type=block" -K "$header_file" >/dev/null
   echo "removed $address"
   changed=1
 done <<<"$present"
@@ -36,7 +42,7 @@ while IFS= read -r address; do
   [ -n "$address" ] || continue
   printf '%s\n' "$present" | grep -Fxq -- "$address" && continue
   jq -n --arg address "$address" '{address: $address, type: "block", enabled: true, comment: ""}' |
-    curl -sS --fail -X POST "$api/lists?type=block" -H "sid: $sid" --data @- >/dev/null
+    curl "${curl_opts[@]}" --fail -X POST "$api/lists?type=block" -K "$header_file" --data @- >/dev/null
   echo "added $address"
   changed=1
 done <"$declared"

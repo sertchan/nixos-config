@@ -28,8 +28,12 @@
     name = "unbound-cache-save";
     runtimeInputs = [unbound.package pkgs.coreutils];
     text = ''
-      unbound-control -c ${unboundConfig} dump_cache >${cacheDump}.new
-      mv ${cacheDump}.new ${cacheDump}
+      tmp=${cacheDump}.new
+      trap 'rm -f "$tmp"' EXIT
+      unbound-control -c ${unboundConfig} dump_cache >"$tmp"
+      if [ -s "$tmp" ]; then
+        mv -Tf "$tmp" ${cacheDump}
+      fi
     '';
   };
 

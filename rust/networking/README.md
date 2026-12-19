@@ -1,10 +1,10 @@
 # rust/networking
 
-```text
-./pihole             # Unbound cache save/load, gravity refresh and Pi-hole REST list sync
-./reality-proxy      # Reality key generation and one-shot LAN profile/QR server
-./traffic-shaping.rs # tc qdisc setup for TBF + fq uplink shaping
-./zapret             # NetworkManager dispatcher, per-network folder selector and aged cleanup
+```nix
+./pihole             # unbound cache dump/load, gravity refresh and list sync over tcp
+./reality-proxy      # key generator and one-shot lan qr profile server
+./traffic-shaping.rs # applies the tc tbf + fq qdisc rules
+./zapret             # networkmanager hook, per-network folder picker and old entry cleanup
 ```
 
-These binaries are invoked directly by systemd units and CLI wrappers defined under `nix/modules/services/networking/`
+called by the units under `nix/modules/services/networking`

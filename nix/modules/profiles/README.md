@@ -1,7 +1,7 @@
 # nix/modules/profiles
 
-```text
-./isp/turk-telekom.nix # ISP preset for Turk Telekom (IPv4-only routing, zapret, shaper)
+```nix
+./isp/turk-telekom.nix # workarounds for turk telekom (ipv4-only, zapret, upload shaper)
 ```
 
-A profile sets options on other modules for one environment or role without owning services of its own. Machines outside that environment leave the profile off
+profiles only flip options on other modules for a specific setup, so machines elsewhere can leave them off

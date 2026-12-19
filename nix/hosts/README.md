@@ -1,8 +1,8 @@
 # nix/hosts
 
-```text
-./default.nix  # device registry composing core, services, profiles, desktop and hardware
-./arda-nirvana # laptop host facts (default.nix, system.nix hardware scan, tlp.nix power)
+```nix
+./default.nix  # machine list, only place that pulls from nix/modules
+./arda-nirvana # my laptop: hardware scan, power limits and enabled services
 ```
 
-`default.nix` is the only file that imports from `nix/modules/`. Adding a new machine means creating a subfolder with its facts and wiring the layers it needs in `default.nix`
+to add another box, make a folder here with its hardware facts and list the layers it needs in `default.nix`

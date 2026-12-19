@@ -1,11 +1,11 @@
 # nix
 
-```text
-./default.nix # flake entrypoint wiring hosts, checks, devShell and formatter
-./flake       # checks, formatter, Rust builder, git hooks and lint configs
-./hosts       # machine registry and per-host hardware/service choices
-./modules     # reusable NixOS modules (core, desktop, hardware, profiles, services)
-./homes       # Home Manager configurations mapped by mainUser
+```nix
+./default.nix # flake entry, wires hosts, checks, shell and fmt
+./flake       # checks, formatter, hooks, rust builder and dev shell
+./hosts       # machines and their hardware facts
+./modules     # nixos modules split by area
+./homes       # home manager configs, one dir per user
 ```
 
-Every Nix file in this repository lives under this directory. `flake.nix` at the root only pins inputs and calls `./nix`
+everything nix sits here. root `flake.nix` only pins inputs and points into this dir

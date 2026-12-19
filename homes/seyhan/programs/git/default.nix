@@ -14,6 +14,7 @@ in {
     };
 
     signing = {
+      format = "openpgp";
       key = signingKey;
       signByDefault = true;
     };

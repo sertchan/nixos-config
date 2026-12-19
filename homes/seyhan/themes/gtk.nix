@@ -33,10 +33,7 @@ in {
       size = 11;
     };
     gtk3.extraConfig = toolkitSettings;
-    gtk4 = {
-      theme = null;
-      extraConfig = toolkitSettings // {gtk-hint-font-metrics = 1;};
-    };
+    gtk4.extraConfig = toolkitSettings // {gtk-hint-font-metrics = 1;};
   };
 
   dconf = {

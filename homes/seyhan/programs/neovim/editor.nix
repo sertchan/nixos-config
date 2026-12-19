@@ -1,8 +1,6 @@
 _: {
   programs.neovim = {
     enable = true;
-    withPython3 = false;
-    withRuby = false;
     initLua = ''
       vim.g.mapleader = " "
       vim.g.maplocalleader = " "

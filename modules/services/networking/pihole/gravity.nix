@@ -41,12 +41,10 @@
   };
 
   reconcileLists = mkRustTool "pihole-lists" ./lists.rs {
-    CURL_BIN = getExe pkgs.curl;
-    JQ_BIN = getExe pkgs.jq;
     PIHOLE_BIN = getExe' ftl.piholePackage "pihole";
     SYSTEMCTL_BIN = getExe' pkgs.systemd "systemctl";
     KILL_BIN = getExe' pkgs.procps "kill";
-    PIHOLE_API = "http://127.0.0.1:${toString cfg.webPort}/api";
+    PIHOLE_ADDR = "127.0.0.1:${toString cfg.webPort}";
     PIHOLE_CLI_PW = "${ftl.configDirectory}/cli_pw";
     PIHOLE_DECLARED_LISTS = "${declaredLists}";
     FTL_UNIT = ftlUnit;

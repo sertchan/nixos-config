@@ -1,18 +1,22 @@
 {
+  lib,
   osConfig,
   pkgs,
   ...
 }: let
-  inherit (builtins) readFile;
+  inherit (lib.meta) getExe getExe';
 
-  wofiToggle = pkgs.writeShellApplication {
-    name = "wofi-toggle";
-    runtimeInputs = [
-      pkgs.wofi
-      pkgs.procps
-    ];
-    text = readFile ./wofi-toggle.sh;
-  };
+  wofiToggle =
+    pkgs.runCommandLocal "wofi-toggle" {
+      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+      meta.mainProgram = "wofi-toggle";
+
+      PKILL_BIN = getExe' pkgs.procps "pkill";
+      WOFI_BIN = getExe pkgs.wofi;
+    } ''
+      mkdir -p "$out/bin"
+      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/wofi-toggle" ${./wofi-toggle.rs}
+    '';
 
   outputsFile = pkgs.writeTextFile {
     name = "niri-outputs";

@@ -23,6 +23,7 @@ in {
       ];
       luks.devices.cryptroot = {
         device = "/dev/disk/by-uuid/f85a37d0-02ef-497d-833d-2fb4288814ae";
+        allowDiscards = true;
         bypassWorkqueues = true;
       };
     };
@@ -31,10 +32,14 @@ in {
     tmp.useTmpfs = true;
   };
 
-  services.logind.settings.Login = {
-    HandleLidSwitch = ignoreLid;
-    HandleLidSwitchDocked = ignoreLid;
-    HandleLidSwitchExternalPower = ignoreLid;
+  services = {
+    fwupd.enable = true;
+
+    logind.settings.Login = {
+      HandleLidSwitch = ignoreLid;
+      HandleLidSwitchDocked = ignoreLid;
+      HandleLidSwitchExternalPower = ignoreLid;
+    };
   };
 
   fileSystems = {

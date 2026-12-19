@@ -5,6 +5,7 @@
   maxSocketBufferBytes = 16 * mib;
   unsentQueueBytes = 64 * 1024;
   smallQueueBytes = 256 * 1024;
+  ipv6BypassTable = 100;
 in {
   networking = {
     getaddrinfo.precedence = {
@@ -18,6 +19,7 @@ in {
     networkmanager = {
       enable = true;
       wifi.macAddress = "stable-ssid";
+      connectionConfig."ipv6.route-table" = ipv6BypassTable;
     };
   };
 

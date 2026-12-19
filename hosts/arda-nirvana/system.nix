@@ -5,10 +5,6 @@
   ...
 }: let
   inherit (lib.modules) mkDefault;
-
-  mib = 1024 * 1024;
-  dirtyBackgroundBytes = 64 * mib;
-  dirtyBytes = 256 * mib;
 in {
   imports = [(modulesPath + "/installer/scan/not-detected.nix")];
 
@@ -34,15 +30,6 @@ in {
       options iwlmvm power_scheme=1
     '';
     kernelParams = ["mem_sleep_default=deep" "video=eDP-1:d"];
-    kernel.sysctl = {
-      "vm.swappiness" = 180;
-      "vm.page-cluster" = 0;
-      "vm.watermark_boost_factor" = 0;
-      "vm.watermark_scale_factor" = 125;
-      "vm.dirty_background_bytes" = dirtyBackgroundBytes;
-      "vm.dirty_bytes" = dirtyBytes;
-      "vm.vfs_cache_pressure" = 50;
-    };
     tmp.useTmpfs = true;
   };
 
@@ -50,11 +37,6 @@ in {
     HandleLidSwitch = "ignore";
     HandleLidSwitchDocked = "ignore";
     HandleLidSwitchExternalPower = "ignore";
-  };
-
-  zramSwap = {
-    enable = true;
-    memoryPercent = 100;
   };
 
   systemd.tmpfiles.settings."10-intel-pstate"."/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost".w.argument = "1";

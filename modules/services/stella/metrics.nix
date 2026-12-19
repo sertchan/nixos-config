@@ -56,11 +56,11 @@
 
   raplExporter =
     pkgs.runCommandLocal "hostmetrics-rapl" {
-      nativeBuildInputs = [pkgs.gcc];
+      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
       meta.mainProgram = "hostmetrics-rapl";
     } ''
       mkdir -p "$out/bin"
-      gcc -O2 -Wall -Wextra -Werror -o "$out/bin/hostmetrics-rapl" ${./rapl.c}
+      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/hostmetrics-rapl" ${./rapl.rs}
     '';
 
   perfScript = pkgs.writeShellApplication {

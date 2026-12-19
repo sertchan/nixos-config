@@ -7,3 +7,8 @@ includes = ["*.nix"]
 command = "stylua"
 options = ["--search-parent-directories"]
 includes = ["*.lua"]
+
+[formatter.rust]
+command = "rustfmt"
+options = ["--edition", "2021"]
+includes = ["*.rs"]

@@ -4,6 +4,7 @@ pkgs.writeShellApplication {
   runtimeInputs = [
     pkgs.treefmt
     pkgs.alejandra
+    pkgs.rustfmt
     pkgs.stylua
     pkgs.git
   ];

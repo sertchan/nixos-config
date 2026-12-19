@@ -103,6 +103,16 @@ in
   {
     formatting = mkCheck "formatting" [pkgs.alejandra] "alejandra --check ${self}";
     lua-formatting = mkCheck "lua-formatting" [pkgs.stylua] "stylua --check ${self}";
+    rust-formatting = mkCheck "rust-formatting" [pkgs.findutils pkgs.rustfmt] ''
+      find ${self} -name '*.rs' -exec rustfmt --edition 2021 --check {} +
+    '';
+    shellcheck = mkCheck "shellcheck" [pkgs.findutils pkgs.shellcheck] ''
+      find ${self} -name '*.sh' -exec shellcheck -s bash -e SC2154 {} +
+    '';
+    stella-rapl = mkCheck "stella-rapl" [pkgs.gcc pkgs.rustc] ''
+      rustc --test -D warnings --edition 2021 -o rapl-test ${self}/modules/services/stella/rapl.rs
+      ./rapl-test
+    '';
     lint = mkCheck "lint" [pkgs.statix] "statix check ${self}";
     dead-code = mkCheck "dead-code" [pkgs.deadnix] "deadnix --fail ${self}";
     no-comments = mkCheck "no-comments" [pkgs.gnugrep] ''

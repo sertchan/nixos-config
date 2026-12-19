@@ -8,6 +8,7 @@ in
     packages = [
       pkgs.alejandra
       pkgs.deadnix
+      pkgs.rustfmt
       pkgs.shellcheck
       pkgs.statix
       pkgs.stylua

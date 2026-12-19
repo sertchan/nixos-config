@@ -1,8 +1,9 @@
 #![forbid(unsafe_code)]
 
-use std::fs::{self, File, OpenOptions};
+use std::fmt::Write as _;
+use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{Read, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 use std::thread;
@@ -183,14 +184,23 @@ fn is_good_signature(status: &str) -> bool {
     matches!(status, "G" | "U")
 }
 
-fn random_hex_6() -> String {
+fn parse_signature_output(output: &str) -> Option<(&str, &str)> {
+    let mut lines = output.lines();
+    let status = lines.next()?.trim();
+    let signer = lines.next().unwrap_or("").trim();
+    Some((status, signer))
+}
+
+fn random_hex_6() -> Result<String, String> {
     let mut bytes = [0u8; 6];
-    let _ = File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes));
+    File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut bytes))
+        .map_err(|err| format!("failed to read /dev/urandom: {err}"))?;
     let mut out = String::with_capacity(12);
     for b in bytes {
-        out.push_str(&format!("{b:02x}"));
+        let _ = write!(out, "{b:02x}");
     }
-    out
+    Ok(out)
 }
 
 fn cmd(cfg: &Config, program: &str) -> Command {
@@ -225,7 +235,10 @@ fn run_stdout(command: &mut Command, context: &str) -> Result<String, String> {
 }
 
 fn resolves(cfg: &Config) -> bool {
-    let probe = format!("{}-{}.{}", cfg.unit, random_hex_6(), cfg.resolver_probe);
+    let Ok(nonce) = random_hex_6() else {
+        return false;
+    };
+    let probe = format!("{}-{nonce}.{}", cfg.unit, cfg.resolver_probe);
     for _ in 0..cfg.attempts {
         if let Ok(out) = cmd(cfg, "dig")
             .args(["+time=5", "+tries=1", &probe, "A"])
@@ -245,41 +258,75 @@ fn resolves(cfg: &Config) -> bool {
 
 fn restore(cfg: &Config, before: &Path, reason: &str) -> ! {
     println!("{reason}, returning to {}", before.display());
-    let _ = cmd(cfg, "nix-env")
+    match cmd(cfg, "nix-env")
         .args([
             "--profile",
             "/nix/var/nix/profiles/system",
             "--set",
             &before.to_string_lossy(),
         ])
-        .status();
+        .status()
+    {
+        Ok(status) if status.success() => {}
+        Ok(status) => eprintln!("rollback nix-env --set exited with {status}"),
+        Err(err) => eprintln!("rollback nix-env --set failed: {err}"),
+    }
     let switch_bin = before.join("bin").join("switch-to-configuration");
-    let _ = cmd(cfg, &switch_bin.to_string_lossy())
+    match cmd(cfg, &switch_bin.to_string_lossy())
         .arg("switch")
-        .status();
+        .status()
+    {
+        Ok(status) if status.success() => {}
+        Ok(status) => eprintln!("rollback switch-to-configuration exited with {status}"),
+        Err(err) => eprintln!("rollback switch-to-configuration failed: {err}"),
+    }
     process::exit(1);
 }
 
 fn write_deployed_atomic(path: &Path, rev: &str) -> std::io::Result<()> {
     let tmp = PathBuf::from(format!("{}.tmp", path.display()));
+    if let Ok(meta) = fs::symlink_metadata(&tmp) {
+        if meta.file_type().is_symlink() {
+            return Err(std::io::Error::other(format!(
+                "refusing symlink temp path {}",
+                tmp.display()
+            )));
+        }
+        let _ = fs::remove_file(&tmp);
+    }
     let result = OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(&tmp)
-        .and_then(|mut file| file.write_all(format!("{rev}\n").as_bytes()));
+        .and_then(|mut file| {
+            file.write_all(format!("{rev}\n").as_bytes())?;
+            file.sync_all()
+        });
     if let Err(err) = result {
         let _ = fs::remove_file(&tmp);
         return Err(err);
     }
-    fs::rename(&tmp, path)
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
 }
 
 fn run(cfg: &Config) -> Result<(), String> {
+    if cfg.fingerprint.trim().is_empty() {
+        return Err("missing expected GPG signing fingerprint".to_owned());
+    }
     fs::create_dir_all(&cfg.state_dir)
         .map_err(|err| format!("failed to create {}: {err}", cfg.state_dir.display()))?;
     let repository = cfg.state_dir.join("repository");
+    if fs::symlink_metadata(&repository).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Err(format!(
+            "refusing symlink repository path {}",
+            repository.display()
+        ));
+    }
     let deployed = cfg.state_dir.join("deployed");
     let repo_str = repository.to_string_lossy().into_owned();
 
@@ -288,6 +335,10 @@ fn run(cfg: &Config) -> Result<(), String> {
             cmd(cfg, "git").args([
                 "-C",
                 &repo_str,
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "core.fsmonitor=false",
                 "remote",
                 "set-url",
                 "origin",
@@ -300,6 +351,8 @@ fn run(cfg: &Config) -> Result<(), String> {
             cmd(cfg, "git").args([
                 "-c",
                 "core.hooksPath=/dev/null",
+                "-c",
+                "core.fsmonitor=false",
                 "clone",
                 "--quiet",
                 "--no-checkout",
@@ -317,6 +370,8 @@ fn run(cfg: &Config) -> Result<(), String> {
             &repo_str,
             "-c",
             "core.hooksPath=/dev/null",
+            "-c",
+            "core.fsmonitor=false",
             "fetch",
             "--quiet",
             "--force",
@@ -330,6 +385,10 @@ fn run(cfg: &Config) -> Result<(), String> {
         cmd(cfg, "git").args([
             "-C",
             &repo_str,
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "core.fsmonitor=false",
             "rev-parse",
             "--verify",
             &format!("refs/remotes/origin/{}^{{commit}}", cfg.branch),
@@ -341,11 +400,12 @@ fn run(cfg: &Config) -> Result<(), String> {
         "{}-gpg-{}-{}",
         cfg.unit,
         process::id(),
-        random_hex_6()
+        random_hex_6()?
     ));
-    fs::create_dir_all(&gnupg_home).map_err(|err| format!("mktemp gnupg: {err}"))?;
-    fs::set_permissions(&gnupg_home, fs::Permissions::from_mode(0o700))
-        .map_err(|err| format!("chmod gnupg: {err}"))?;
+    DirBuilder::new()
+        .mode(0o700)
+        .create(&gnupg_home)
+        .map_err(|err| format!("mktemp gnupg: {err}"))?;
     let _guard = TempGuard {
         gnupg_home: gnupg_home.clone(),
         result_link: cfg.state_dir.join("result"),
@@ -361,30 +421,25 @@ fn run(cfg: &Config) -> Result<(), String> {
         "gpg import",
     )?;
 
-    let status = run_stdout(
+    let verify_raw = run_stdout(
         cmd(cfg, "git").env("GNUPGHOME", &gnupg_home).args([
             "-C",
             &repo_str,
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "core.fsmonitor=false",
             "log",
             "-1",
-            "--format=%G?",
+            "--format=%G?%n%GP",
             &rev,
         ]),
-        "git verify status",
+        "git verify signature",
     )?;
-    let signer = run_stdout(
-        cmd(cfg, "git").env("GNUPGHOME", &gnupg_home).args([
-            "-C",
-            &repo_str,
-            "log",
-            "-1",
-            "--format=%GP",
-            &rev,
-        ]),
-        "git verify signer",
-    )?;
+    let (status, signer) = parse_signature_output(&verify_raw)
+        .ok_or_else(|| format!("refusing {rev}: unexpected git signature output"))?;
 
-    if !is_good_signature(&status) {
+    if !is_good_signature(status) {
         return Err(format!(
             "refusing {rev}: signature status {status}, a good signature is needed"
         ));
@@ -404,7 +459,18 @@ fn run(cfg: &Config) -> Result<(), String> {
                 return Ok(());
             }
             let ancestor = cmd(cfg, "git")
-                .args(["-C", &repo_str, "merge-base", "--is-ancestor", last, &rev])
+                .args([
+                    "-C",
+                    &repo_str,
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "-c",
+                    "core.fsmonitor=false",
+                    "merge-base",
+                    "--is-ancestor",
+                    last,
+                    &rev,
+                ])
                 .status()
                 .is_ok_and(|s| s.success());
             if !ancestor {
@@ -422,6 +488,8 @@ fn run(cfg: &Config) -> Result<(), String> {
             "-c",
             "core.hooksPath=/dev/null",
             "-c",
+            "core.fsmonitor=false",
+            "-c",
             "advice.detachedHead=false",
             "checkout",
             "--quiet",
@@ -438,6 +506,8 @@ fn run(cfg: &Config) -> Result<(), String> {
             &repo_str,
             "-c",
             "core.hooksPath=/dev/null",
+            "-c",
+            "core.fsmonitor=false",
             "clean",
             "-ffdx",
             "--quiet",
@@ -523,5 +593,11 @@ mod tests {
         for bad in ["N", "B", "X", "Y", "R", "E", ""] {
             assert!(!is_good_signature(bad));
         }
+        assert_eq!(
+            parse_signature_output("G\nABCD1234"),
+            Some(("G", "ABCD1234"))
+        );
+        assert_eq!(parse_signature_output("N\n"), Some(("N", "")));
+        assert_eq!(parse_signature_output(""), None);
     }
 }

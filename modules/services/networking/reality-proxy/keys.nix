@@ -86,6 +86,7 @@ in
         RestrictAddressFamilies = "AF_UNIX";
         RestrictNamespaces = true;
         RestrictRealtime = true;
+        RestrictSUIDSGID = true;
         SystemCallArchitectures = "native";
         SystemCallErrorNumber = "EPERM";
         SystemCallFilter = ["@system-service" "~@privileged @resources"];

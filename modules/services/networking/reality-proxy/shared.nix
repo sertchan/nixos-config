@@ -27,6 +27,7 @@
   dnsPort = 53;
   httpPort = 80;
   tunnelResolver = "10.53.0.53";
+  t3CodeAddress = "10.53.0.81";
   t3CodePort = 3773;
   firstDeviceOctet = 10;
 
@@ -200,6 +201,7 @@
         ]
         ++ optionals (cfg.dashboard.port != null) [
           {
+            network = "tcp";
             ip_cidr = ["${cfg.dashboard.address}/32"];
             port = [httpPort];
             action = "route";
@@ -212,7 +214,7 @@
           {
             auth_user = t3CodeUsers;
             network = "tcp";
-            ip_cidr = ["10.53.0.81/32"];
+            ip_cidr = ["${t3CodeAddress}/32"];
             port = [t3CodePort];
             action = "route";
             outbound = "direct";

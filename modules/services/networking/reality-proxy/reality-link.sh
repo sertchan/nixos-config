@@ -22,14 +22,17 @@ if [ -z "$lan" ]; then
   exit 1
 fi
 
+umask 077
 work=$(mktemp -d)
 handle=""
 server=""
 cleanup() {
-  [ -n "$server" ] && kill "$server" 2>/dev/null
-  [ -n "$handle" ] && nft delete rule inet nixos-fw input-allow handle "$handle"
+  [ -n "$server" ] && kill "$server" 2>/dev/null || true
+  [ -n "$handle" ] && nft delete rule inet nixos-fw input-allow handle "$handle" 2>/dev/null || true
   rm -rf "$work"
 }
+trap 'exit 130' INT
+trap 'exit 143' TERM
 trap cleanup EXIT
 
 jq --arg name "$name" --arg uuid "$(cat "$dir/users/$name")" \
@@ -37,14 +40,19 @@ jq --arg name "$name" --arg uuid "$(cat "$dir/users/$name")" \
   -f "$fill" "$profiles" >"$work/profile.json"
 
 token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
-port=$(shuf -i 40000-59999 -n 1)
-
-handle=$(nft --echo --handle insert rule inet nixos-fw input-allow tcp dport "$port" accept |
-  sed -n 's/.*# handle \([0-9]*\)$/\1/p')
+port=$(shuf -i 45000-59999 -n 1)
 
 PROFILE=$work/profile.json TOKEN=$token SERVED=$work/served \
-  socat "TCP-LISTEN:$port,bind=$lan,reuseaddr,fork" "EXEC:$respond" &
+  socat -T 10 "TCP-LISTEN:$port,bind=$lan,reuseaddr,fork" "EXEC:$respond" &
 server=$!
+sleep 0.2
+if ! kill -0 "$server" 2>/dev/null; then
+  echo "failed to listen on $lan:$port" >&2
+  exit 1
+fi
+
+handle=$(nft --echo --handle insert rule inet nixos-fw input-allow ip daddr "$lan" tcp dport "$port" accept |
+  sed -n 's/.*# handle \([0-9]*\)$/\1/p')
 
 url="http://$lan:$port/$token"
 import="sing-box://import-remote-profile?url=$(printf '%s' "$url" | jq -sRr @uri)#$(printf '%s' "$name" | jq -sRr @uri)"

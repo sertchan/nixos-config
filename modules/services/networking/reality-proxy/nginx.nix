@@ -61,26 +61,42 @@ in {
       enable = true;
       recommendedTlsSettings = true;
       recommendedOptimisation = true;
-      virtualHosts.${cfg.endpoint} = {
-        enableACME = true;
-        forceSSL = true;
-        http2 = true;
-        root = page;
-        listen = [
-          {
-            addr = anyIPv4;
-            port = plainPort;
-          }
-          {
-            addr = anyIPv6;
-            port = plainPort;
-          }
-          {
-            addr = loopback;
-            inherit (site) port;
-            ssl = true;
-          }
-        ];
+      virtualHosts = {
+        "_" = {
+          default = true;
+          listen = [
+            {
+              addr = anyIPv4;
+              port = plainPort;
+            }
+            {
+              addr = anyIPv6;
+              port = plainPort;
+            }
+          ];
+          locations."/".return = "444";
+        };
+        ${cfg.endpoint} = {
+          enableACME = true;
+          forceSSL = true;
+          http2 = true;
+          root = page;
+          listen = [
+            {
+              addr = anyIPv4;
+              port = plainPort;
+            }
+            {
+              addr = anyIPv6;
+              port = plainPort;
+            }
+            {
+              addr = loopback;
+              inherit (site) port;
+              ssl = true;
+            }
+          ];
+        };
       };
     };
 

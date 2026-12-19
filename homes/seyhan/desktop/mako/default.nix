@@ -36,26 +36,20 @@ in {
       "text-color" = colors.foreground;
       "border-color" = "${colors.foreground}29";
       "progress-color" = "over ${colors.good}cc";
+
+      "urgency=low" = {
+        "background-color" = "${colors.base}b3";
+        "text-color" = dimmedText;
+        "border-color" = "${colors.foreground}1a";
+        "progress-color" = "over ${colors.warning}88";
+      };
+
+      "urgency=critical" = {
+        "background-color" = "${criticalSurface}e6";
+        "text-color" = colors.foreground;
+        "border-color" = "${colors.critical}cc";
+        "progress-color" = "over ${colors.critical}ff";
+      };
     };
-
-    extraConfig = ''
-      [urgency=low]
-      background-color=${colors.base}b3
-      text-color=${dimmedText}
-      border-color=${colors.foreground}1a
-      progress-color=over ${colors.warning}88
-
-      [urgency=normal]
-      background-color=${colors.base}e6
-      text-color=${colors.foreground}
-      border-color=${colors.foreground}29
-      progress-color=over ${colors.good}cc
-
-      [urgency=critical]
-      background-color=${criticalSurface}e6
-      text-color=${colors.foreground}
-      border-color=${colors.critical}cc
-      progress-color=over ${colors.critical}ff
-    '';
   };
 }

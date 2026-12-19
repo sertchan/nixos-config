@@ -2,7 +2,7 @@
   imports = [
     ./audio.nix
     ./clipboard.nix
-    ./filemanagement.nix
+    ./file-manager.nix
     ./fonts.nix
     ./niri.nix
   ];

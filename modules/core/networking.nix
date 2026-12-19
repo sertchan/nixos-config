@@ -3,7 +3,7 @@
 
   mib = 1024 * 1024;
   maxSocketBufferBytes = 16 * mib;
-  unsentQueueBytes = 128 * 1024;
+  unsentQueueBytes = 64 * 1024;
 in {
   networking = {
     nftables.enable = mkDefault true;
@@ -41,6 +41,7 @@ in {
       "net.ipv4.tcp_ecn" = 1;
       "net.ipv4.tcp_slow_start_after_idle" = 0;
       "net.ipv4.tcp_notsent_lowat" = unsentQueueBytes;
+      "net.ipv4.tcp_thin_linear_timeouts" = 1;
       "net.ipv4.tcp_mtu_probing" = 1;
       "net.ipv4.tcp_fin_timeout" = 15;
       "net.core.somaxconn" = 8192;

@@ -5,10 +5,11 @@
   ...
 }: let
   inherit (lib.meta) getExe;
-  inherit (lib.modules) mkIf;
-  inherit (lib.options) mkEnableOption;
+  inherit (lib.modules) mkIf mkRenamedOptionModule;
+  inherit (lib.options) literalExpression mkEnableOption;
 
-  cfg = config.modules.services.hostMetrics;
+  stella = config.modules.services.stella;
+  cfg = stella.metrics;
 
   metricsDir = "/run/stella-metrics";
   hostmetricsDir = "/run/hostmetrics";
@@ -108,7 +109,16 @@
     '';
   };
 in {
-  options.modules.services.hostMetrics.enable = mkEnableOption "root-only hardware counter exporters for Stella telemetry";
+  imports = [
+    (mkRenamedOptionModule ["modules" "services" "hostMetrics" "enable"] ["modules" "services" "stella" "metrics" "enable"])
+  ];
+
+  options.modules.services.stella.metrics.enable =
+    mkEnableOption "root-only hardware counter exporters for Stella telemetry"
+    // {
+      default = stella.enable;
+      defaultText = literalExpression "config.modules.services.stella.enable";
+    };
 
   config = mkIf cfg.enable {
     systemd = {

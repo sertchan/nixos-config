@@ -2,62 +2,52 @@
   inherit (inputs.nixpkgs.lib) nixosSystem;
 
   modulePath = ../modules;
-  deviceOptions = modulePath + /options/device.nix;
-  systemOptions = modulePath + /options/system.nix;
-  styleOptions = modulePath + /options/style.nix;
-  core = modulePath + /core;
-  desktop = modulePath + /desktop;
+
+  options = [
+    (modulePath + /options/device.nix)
+    (modulePath + /options/system.nix)
+    (modulePath + /options/style.nix)
+  ];
+
+  base = [
+    inputs.home-manager.nixosModules.home-manager
+    ../homes
+    (modulePath + /core)
+    (modulePath + /desktop)
+    (modulePath + /services/coredump.nix)
+  ];
+
+  profiles = [
+    (modulePath + /profiles/turk-telekom.nix)
+  ];
+
+  services = [
+    (modulePath + /services/signed-upgrade)
+    (modulePath + /services/stella)
+    (modulePath + /services/networking/ipv4-only.nix)
+    (modulePath + /services/networking/pihole)
+    (modulePath + /services/networking/wireshark.nix)
+    (modulePath + /services/networking/zapret)
+    (modulePath + /services/networking/reality-proxy)
+    (modulePath + /services/networking/traffic-shaping.nix)
+  ];
+
+  commonModules = options ++ base ++ profiles ++ services;
 
   bluetooth = modulePath + /hardware/bluetooth.nix;
   intelGpu = modulePath + /hardware/intel-gpu.nix;
-
-  turkTelekom = modulePath + /profiles/turk-telekom.nix;
-
-  coredump = modulePath + /services/coredump.nix;
-  hostMetrics = modulePath + /services/host-metrics;
-  signedUpgrade = modulePath + /services/signed-upgrade;
-  stella = modulePath + /services/stella.nix;
-  ipv4Only = modulePath + /services/networking/ipv4-only.nix;
-  pihole = modulePath + /services/networking/pihole;
-  wireshark = modulePath + /services/networking/wireshark.nix;
-  zapret = modulePath + /services/networking/zapret;
-  realityProxy = modulePath + /services/networking/reality-proxy;
-  trafficShaping = modulePath + /services/networking/traffic-shaping.nix;
-
-  homeManager = inputs.home-manager.nixosModules.home-manager;
-  homes = ../homes;
+  intelWifi = modulePath + /hardware/intel-wifi.nix;
 in {
   arda-nirvana = nixosSystem {
     system = "x86_64-linux";
     specialArgs = {inherit inputs;};
-    modules = [
-      deviceOptions
-      systemOptions
-      styleOptions
-
-      homeManager
-      homes
-
-      core
-      desktop
-
-      bluetooth
-      intelGpu
-
-      turkTelekom
-
-      coredump
-      hostMetrics
-      signedUpgrade
-      stella
-      ipv4Only
-      pihole
-      wireshark
-      zapret
-      realityProxy
-      trafficShaping
-
-      ./arda-nirvana
-    ];
+    modules =
+      commonModules
+      ++ [
+        bluetooth
+        intelGpu
+        intelWifi
+        ./arda-nirvana
+      ];
   };
 }

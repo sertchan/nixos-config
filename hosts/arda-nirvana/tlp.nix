@@ -36,4 +36,6 @@
       NMI_WATCHDOG = 0;
     };
   };
+
+  systemd.tmpfiles.settings."10-intel-pstate"."/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost".w.argument = "1";
 }

@@ -15,12 +15,32 @@
   socketDefaultBufferBytes = mib;
   nofileSoft = "65536";
   nofileHard = "524288";
+
+  zramMemoryTuning = {
+    "vm.swappiness" = mkDefault 180;
+    "vm.page-cluster" = mkDefault 0;
+    "vm.watermark_boost_factor" = mkDefault 0;
+    "vm.watermark_scale_factor" = mkDefault 125;
+    "vm.dirty_background_bytes" = mkDefault dirtyBackgroundBytes;
+    "vm.dirty_bytes" = mkDefault dirtyBytes;
+    "vm.vfs_cache_pressure" = mkDefault 50;
+  };
+
+  scanSocketTuning = {
+    "net.ipv4.ip_local_port_range" = "10240 65535";
+    "net.ipv4.ip_local_reserved_ports" = "40000-44095";
+    "net.core.rmem_default" = socketDefaultBufferBytes;
+    "net.core.wmem_default" = socketDefaultBufferBytes;
+    "net.core.netdev_max_backlog" = 16384;
+    "kernel.task_delayacct" = 1;
+  };
 in {
   options.modules.services.stella = {
     enable = mkEnableOption ''
       host tuning, file descriptor limits, hardware telemetry and DPI tagging for Stella scans
 
-      Enables hostMetrics by default and pairs with modules.services.zapret when both are active
+      Enables Stella hardware metric exporters by default and pairs with
+      modules.services.zapret when both are active
     '';
 
     user = mkOption {
@@ -37,23 +57,7 @@ in {
       }
     ];
 
-    modules.services.hostMetrics.enable = mkDefault true;
-
-    boot.kernel.sysctl = {
-      "vm.swappiness" = mkDefault 180;
-      "vm.page-cluster" = mkDefault 0;
-      "vm.watermark_boost_factor" = mkDefault 0;
-      "vm.watermark_scale_factor" = mkDefault 125;
-      "vm.dirty_background_bytes" = mkDefault dirtyBackgroundBytes;
-      "vm.dirty_bytes" = mkDefault dirtyBytes;
-      "vm.vfs_cache_pressure" = mkDefault 50;
-      "net.ipv4.ip_local_port_range" = "10240 65535";
-      "net.ipv4.ip_local_reserved_ports" = "40000-44095";
-      "net.core.rmem_default" = socketDefaultBufferBytes;
-      "net.core.wmem_default" = socketDefaultBufferBytes;
-      "net.core.netdev_max_backlog" = 16384;
-      "kernel.task_delayacct" = 1;
-    };
+    boot.kernel.sysctl = zramMemoryTuning // scanSocketTuning;
 
     zramSwap = {
       enable = mkDefault true;

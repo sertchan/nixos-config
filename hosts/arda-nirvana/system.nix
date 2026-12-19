@@ -5,6 +5,8 @@
   ...
 }: let
   inherit (lib.modules) mkDefault;
+
+  ignoreLid = "ignore";
 in {
   imports = [(modulesPath + "/installer/scan/not-detected.nix")];
 
@@ -25,21 +27,15 @@ in {
       };
     };
     kernelModules = ["kvm-intel"];
-    extraModprobeConfig = ''
-      options iwlwifi power_save=0
-      options iwlmvm power_scheme=1
-    '';
     kernelParams = ["mem_sleep_default=deep" "video=eDP-1:d"];
     tmp.useTmpfs = true;
   };
 
   services.logind.settings.Login = {
-    HandleLidSwitch = "ignore";
-    HandleLidSwitchDocked = "ignore";
-    HandleLidSwitchExternalPower = "ignore";
+    HandleLidSwitch = ignoreLid;
+    HandleLidSwitchDocked = ignoreLid;
+    HandleLidSwitchExternalPower = ignoreLid;
   };
-
-  systemd.tmpfiles.settings."10-intel-pstate"."/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost".w.argument = "1";
 
   fileSystems = {
     "/" = {

@@ -2,7 +2,7 @@
   inputs,
   pkgs,
 }: let
-  inherit (builtins) concatLists filter;
+  inherit (builtins) concatLists elem filter;
   inherit (pkgs.lib.attrsets) mapAttrsToList;
   inherit (pkgs.lib.lists) optionals;
   inherit (pkgs.lib.strings) concatLines;
@@ -11,9 +11,14 @@
   host = self.nixosConfigurations.arda-nirvana.config;
   niriConfig = host.home-manager.users.${host.modules.system.mainUser}.xdg.configFile.niri.source;
 
-  allWarnings =
-    host.warnings
-    ++ concatLists (mapAttrsToList (user: cfg: map (w: "${user}: ${w}") cfg.warnings) host.home-manager.users);
+  hostWarnings = name: nixos: let
+    cfg = nixos.config;
+    hmUsers = (cfg.home-manager or {}).users or {};
+  in
+    map (w: "${name}: ${w}") cfg.warnings
+    ++ concatLists (mapAttrsToList (user: u: map (w: "${name}/${user}: ${w}") u.warnings) hmUsers);
+
+  allWarnings = concatLists (mapAttrsToList hostWarnings self.nixosConfigurations);
 
   standaloneVps = inputs.nixpkgs.lib.nixosSystem {
     specialArgs = {inherit inputs;};
@@ -32,6 +37,7 @@
           fsType = "ext4";
         };
         system.stateVersion = host.system.stateVersion;
+        networking.networkmanager.enable = false;
         modules = {
           system.mainUser = "admin";
           services.realityProxy = {
@@ -59,6 +65,9 @@
     ]
     ++ optionals (!(vpsConfig.users.users ? admin) || vpsConfig.users.users ? seyhan) [
       "expected standalone VPS to create only the configured mainUser"
+    ]
+    ++ optionals (elem "networkmanager" vpsConfig.users.users.admin.extraGroups) [
+      "expected headless VPS user to omit networkmanager group when NetworkManager is disabled"
     ];
 
   mkCheck = name: nativeBuildInputs: script:

@@ -31,20 +31,36 @@ fn main() {
     let current = Path::new(CURRENT_DIR);
     let before = fs::canonicalize(current).ok();
 
-    let status = Command::new(SYSTEMCTL_BIN)
+    match Command::new(SYSTEMCTL_BIN)
         .args(["start", "zapret-network.service"])
-        .status();
-    if !status.is_ok_and(|s| s.success()) {
-        process::exit(1);
+        .status()
+    {
+        Ok(s) if s.success() => {}
+        Ok(s) => {
+            eprintln!("systemctl start zapret-network.service exited with {s}");
+            process::exit(1);
+        }
+        Err(err) => {
+            eprintln!("failed to start zapret-network.service: {err}");
+            process::exit(1);
+        }
     }
 
     let after = fs::canonicalize(current).ok();
     if before != after {
-        let restart = Command::new(SYSTEMCTL_BIN)
+        match Command::new(SYSTEMCTL_BIN)
             .args(["try-restart", "nfqws2@default.service"])
-            .status();
-        if !restart.is_ok_and(|s| s.success()) {
-            process::exit(1);
+            .status()
+        {
+            Ok(s) if s.success() => {}
+            Ok(s) => {
+                eprintln!("systemctl try-restart nfqws2@default.service exited with {s}");
+                process::exit(1);
+            }
+            Err(err) => {
+                eprintln!("failed to restart nfqws2@default.service: {err}");
+                process::exit(1);
+            }
         }
     }
 }

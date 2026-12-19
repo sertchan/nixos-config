@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::Write as _;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, symlink};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
@@ -147,6 +147,41 @@ fn detect_network() -> (String, String) {
     (uuid, sanitize_label(&title))
 }
 
+fn is_valid_netid(value: &str) -> bool {
+    !value.is_empty() && value != "." && value != ".." && !value.contains(['/', '\\', '\0'])
+}
+
+fn write_private_atomic(path: &Path, content: &str) -> std::io::Result<()> {
+    let staged = PathBuf::from(format!("{}.staged", path.display()));
+    if let Ok(meta) = fs::symlink_metadata(&staged) {
+        if meta.file_type().is_symlink() {
+            return Err(std::io::Error::other(format!(
+                "refusing symlink staging path {}",
+                staged.display()
+            )));
+        }
+        let _ = fs::remove_file(&staged);
+    }
+    let result = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&staged)
+        .and_then(|mut file| {
+            file.write_all(content.as_bytes())?;
+            file.sync_all()
+        });
+    if let Err(err) = result {
+        let _ = fs::remove_file(&staged);
+        return Err(err);
+    }
+    if let Err(err) = fs::rename(&staged, path) {
+        let _ = fs::remove_file(&staged);
+        return Err(err);
+    }
+    Ok(())
+}
+
 fn prepare_folder(
     networks_dir: &Path,
     current_dir: &Path,
@@ -156,8 +191,16 @@ fn prepare_folder(
     index_file: &str,
     name_file: &str,
 ) -> std::io::Result<()> {
+    if !is_valid_netid(netid) {
+        return Err(std::io::Error::other(format!(
+            "invalid zapret network id: {netid}"
+        )));
+    }
     let folder = networks_dir.join(netid);
-    fs::create_dir_all(&folder)?;
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&folder)?;
 
     for entry in hostlists
         .iter()
@@ -165,24 +208,20 @@ fn prepare_folder(
         .chain(["debug.log", index_file])
     {
         let path = folder.join(entry);
-        if !path.exists() {
-            OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(false)
-                .mode(0o600)
-                .open(&path)?;
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+        {
+            Ok(_) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(err) => return Err(err),
         }
     }
 
     let name_path = folder.join(name_file);
-    OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&name_path)?
-        .write_all(format!("{label}\n").as_bytes())?;
+    write_private_atomic(&name_path, &format!("{label}\n"))?;
 
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o700))?;
     for entry in fs::read_dir(&folder)?.flatten() {
@@ -194,7 +233,10 @@ fn prepare_folder(
     let staged = PathBuf::from(format!("{}.staged", current_dir.display()));
     let _ = fs::remove_file(&staged);
     symlink(format!("networks/{netid}"), &staged)?;
-    fs::rename(&staged, current_dir)?;
+    if let Err(err) = fs::rename(&staged, current_dir) {
+        let _ = fs::remove_file(&staged);
+        return Err(err);
+    }
     Ok(())
 }
 
@@ -305,6 +347,18 @@ mod tests {
         assert_eq!(
             fs::read_link(&current).unwrap(),
             PathBuf::from("networks/abcd-1234")
+        );
+        assert!(
+            prepare_folder(
+                &networks,
+                &current,
+                "../escape",
+                "Bad",
+                &lists,
+                "added.tsv",
+                "name"
+            )
+            .is_err()
         );
 
         let _ = fs::remove_dir_all(&root);

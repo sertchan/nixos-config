@@ -159,29 +159,41 @@ fn sanitize_label(raw: &str) -> String {
 
 fn write_private_atomic(path: &Path, content: &str) -> std::io::Result<()> {
     let staged = PathBuf::from(format!("{}.staged", path.display()));
+    if let Ok(meta) = fs::symlink_metadata(&staged) {
+        if meta.file_type().is_symlink() {
+            return Err(std::io::Error::other(format!(
+                "refusing symlink staging path {}",
+                staged.display()
+            )));
+        }
+        let _ = fs::remove_file(&staged);
+    }
     let result = OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(&staged)
-        .and_then(|mut file| file.write_all(content.as_bytes()));
+        .and_then(|mut file| {
+            file.write_all(content.as_bytes())?;
+            file.sync_all()
+        });
     if let Err(err) = result {
         let _ = fs::remove_file(&staged);
         return Err(err);
     }
-    fs::rename(&staged, path)
+    if let Err(err) = fs::rename(&staged, path) {
+        let _ = fs::remove_file(&staged);
+        return Err(err);
+    }
+    Ok(())
 }
 
 fn ensure_private_file(path: &Path) {
-    if !path.exists() {
-        let _ = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(path);
-    }
+    let _ = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path);
 }
 
 fn chmod_private_files(folder: &Path) {
@@ -197,13 +209,14 @@ fn chmod_private_files(folder: &Path) {
 }
 
 fn run_cleanup(cfg: &Config, now: i64) -> std::io::Result<()> {
-    let domain_cutoff = now - cfg.retention_secs;
-    let folder_cutoff = now - cfg.idle_secs;
+    let domain_cutoff = now.saturating_sub(cfg.retention_secs);
+    let folder_cutoff = now.saturating_sub(cfg.idle_secs);
 
-    if !cfg.networks_dir.is_dir() {
+    if !fs::symlink_metadata(&cfg.networks_dir).is_ok_and(|m| m.is_dir()) {
         return Ok(());
     }
 
+    fs::create_dir_all(&cfg.activity_dir)?;
     let live = fs::canonicalize(&cfg.current_dir).ok();
 
     if let Ok(entries) = fs::read_dir(&cfg.activity_dir) {
@@ -218,8 +231,8 @@ fn run_cleanup(cfg: &Config, now: i64) -> std::io::Result<()> {
 
     let mut folders: Vec<PathBuf> = fs::read_dir(&cfg.networks_dir)?
         .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|ft| ft.is_dir()))
         .map(|entry| entry.path())
-        .filter(|path| path.is_dir())
         .collect();
     folders.sort();
 
@@ -248,7 +261,7 @@ fn run_cleanup(cfg: &Config, now: i64) -> std::io::Result<()> {
         ensure_private_file(&index_path);
         ensure_private_file(&debug_path);
 
-        let mut first_seen: HashMap<(String, String), i64> = HashMap::new();
+        let mut first_seen: HashMap<String, HashMap<String, i64>> = HashMap::new();
         let mut previous: i64 = 0;
         if let Ok(index_text) = fs::read_to_string(&index_path) {
             for row in index_text.lines() {
@@ -262,18 +275,22 @@ fn run_cleanup(cfg: &Config, now: i64) -> std::io::Result<()> {
                     if ts > previous {
                         previous = ts;
                     }
-                    first_seen.insert((list.to_owned(), domain.to_owned()), ts);
+                    first_seen
+                        .entry(list.to_owned())
+                        .or_default()
+                        .insert(domain.to_owned(), ts);
                 }
             }
         }
 
         let debug_text = fs::read_to_string(&debug_path).unwrap_or_default();
-        let mut logged: HashMap<(String, String), i64> = HashMap::new();
+        let mut logged: HashMap<String, HashMap<String, i64>> = HashMap::new();
         for line in debug_text.lines() {
             if let Some((stamp, domain, target)) = parse_adding_line(line) {
-                let key = (target.to_owned(), domain.to_owned());
                 logged
-                    .entry(key)
+                    .entry(target.to_owned())
+                    .or_default()
+                    .entry(domain.to_owned())
                     .and_modify(|cur| {
                         if stamp > *cur {
                             *cur = stamp;
@@ -288,23 +305,23 @@ fn run_cleanup(cfg: &Config, now: i64) -> std::io::Result<()> {
 
         for list in &cfg.hostlists {
             let list_path = folder.join(list);
-            if !list_path.is_file() {
+            if !fs::symlink_metadata(&list_path).is_ok_and(|m| m.is_file()) {
                 continue;
             }
             let content = fs::read_to_string(&list_path).unwrap_or_default();
-            let mut written: HashSet<String> = HashSet::new();
+            let mut written: HashSet<&str> = HashSet::new();
             let mut kept_list = String::new();
+            let list_first_seen = first_seen.get(list);
+            let list_logged = logged.get(list);
 
             for line in content.lines() {
                 let domain = line.trim();
-                if domain.is_empty() || !written.insert(domain.to_owned()) {
+                if domain.is_empty() || !written.insert(domain) {
                     continue;
                 }
-                let key = (list.clone(), domain.to_owned());
-                let stamp = first_seen
-                    .get(&key)
-                    .copied()
-                    .or_else(|| logged.get(&key).copied())
+                let stamp = list_first_seen
+                    .and_then(|map| map.get(domain).copied())
+                    .or_else(|| list_logged.and_then(|map| map.get(domain).copied()))
                     .unwrap_or(now);
                 if stamp < domain_cutoff {
                     continue;
@@ -418,8 +435,8 @@ fn main() {
             .filter(|line| !line.is_empty())
             .map(str::to_owned)
             .collect(),
-        retention_secs: retention_days * 86_400,
-        idle_secs: idle_days * 86_400,
+        retention_secs: retention_days.saturating_mul(86_400),
+        idle_secs: idle_days.saturating_mul(86_400),
     };
 
     let now = SystemTime::now()
@@ -503,6 +520,11 @@ mod tests {
         fs::create_dir_all(&offline_net).unwrap();
         fs::write(offline_net.join("activity"), format!("{ancient_net}\n")).unwrap();
 
+        let outside = root.join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("sentinel"), "keep").unwrap();
+        symlink(&outside, networks.join("9999-link")).unwrap();
+
         let cfg = Config {
             networks_dir: networks.clone(),
             current_dir: current,
@@ -527,6 +549,10 @@ mod tests {
         );
         assert!(!stale_net.exists());
         assert!(offline_net.exists());
+        assert_eq!(
+            fs::read_to_string(outside.join("sentinel")).unwrap(),
+            "keep"
+        );
 
         let links: Vec<String> = fs::read_dir(&activity)
             .unwrap()

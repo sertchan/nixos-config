@@ -98,6 +98,10 @@ fn run_tc(args: &[String]) {
 }
 
 fn main() {
+    if INTERFACE.is_empty() {
+        eprintln!("TS_INTERFACE is empty");
+        process::exit(1);
+    }
     let tbf = build_tbf_args(
         INTERFACE,
         UPLOAD_KBIT,

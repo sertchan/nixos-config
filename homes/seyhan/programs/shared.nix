@@ -6,6 +6,7 @@ _: {
     home-manager.enable = true;
     jq.enable = true;
     mpv.enable = true;
+    t3code.enable = true;
     vesktop.enable = true;
     yt-dlp.enable = true;
   };

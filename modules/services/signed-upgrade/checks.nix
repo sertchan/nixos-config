@@ -6,13 +6,25 @@
 }: let
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkIf;
+  inherit (lib.strings) makeBinPath;
 
   cfg = config.modules.services.signedUpgrade;
   bash = getExe pkgs.bash;
 
+  harnessBin =
+    pkgs.runCommandLocal "signed-upgrade-harness" {
+      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+      meta.mainProgram = "signed-upgrade-harness";
+    } ''
+      mkdir -p "$out/bin"
+      rustc -O -D warnings -C strip=symbols --edition 2021 --cfg harness --check-cfg 'cfg(harness)' --check-cfg 'cfg(test)' -o "$out/bin/signed-upgrade-harness" ${./upgrade.rs}
+    '';
+
+  baseTools = makeBinPath [pkgs.coreutils pkgs.gitMinimal pkgs.gnupg];
+
   upgradeCheck =
     pkgs.runCommand "signed-upgrade-test" {
-      nativeBuildInputs = [pkgs.coreutils pkgs.gitMinimal pkgs.gnupg pkgs.gnused pkgs.gnugrep];
+      nativeBuildInputs = [pkgs.coreutils pkgs.gitMinimal pkgs.gnupg pkgs.gnugrep];
     } ''
       export HOME=$TMPDIR
       T=$TMPDIR/harness
@@ -32,22 +44,19 @@
       stranger=$(key $T/stranger stranger)
       GNUPGHOME=$T/owner gpg --batch --armor --export "$owner" >$T/owner.asc
 
-      script=${getExe config.system.build.signedUpgrade}
-      tools=$(grep '^export PATH=' $script | sed -e 's/^export PATH="//' -e 's/:\$PATH"$//' -e 's/"$//')
-      sed -e "s|^export PATH=.*|export PATH=\"$T/fake:$tools\"|" \
-        -e "s|/var/lib/signed-upgrade|$T/state|g" \
-        -e "s|${cfg.repository}|file://$T/origin.git|" \
-        -e "s|${cfg.key}|$T/owner.asc|" \
-        -e "s|expected=${cfg.fingerprint}|expected=$owner|" \
-        -e "s|/run/current-system|$T/current|" \
-        -e "s|timeout --kill-after=[0-9]* [0-9]* nixos-rebuild|timeout --kill-after=1 2 nixos-rebuild|" \
-        -e "s|^attempts=.*|attempts=2|" \
-        -e "s|^retry=.*|retry=0|" $script >$T/upgrade
-      chmod +x $T/upgrade
-      grep -q "expected=$owner" $T/upgrade
-      grep -q "timeout --kill-after=1 2 nixos-rebuild switch" $T/upgrade
-      grep -q "^attempts=2$" $T/upgrade
-      grep -q "^retry=0$" $T/upgrade
+      export HARNESS_STATE_DIR=$T/state
+      export HARNESS_CURRENT_SYSTEM=$T/current
+      export HARNESS_REPOSITORY=file://$T/origin.git
+      export HARNESS_BRANCH=main
+      export HARNESS_HOST=${cfg.host}
+      export HARNESS_FINGERPRINT=$owner
+      export HARNESS_KEY_PATH=$T/owner.asc
+      export HARNESS_RESOLVER_PROBE=example.com
+      export HARNESS_SWITCH_TIMEOUT=2
+      export HARNESS_KILL_GRACE=1
+      export HARNESS_ATTEMPTS=2
+      export HARNESS_RETRY_SECS=0
+      export HARNESS_TOOL_PATH="$T/fake:${baseTools}"
 
       git init --quiet --bare $T/origin.git
       git init --quiet -b main $T/work
@@ -61,7 +70,7 @@
         git push --quiet --force $T/origin.git HEAD:main
       }
       run() {
-        if $T/upgrade >$T/out 2>&1; then echo ok; else echo refused; fi
+        if ${getExe harnessBin} >$T/out 2>&1; then echo ok; else echo refused; fi
       }
       expect() {
         if [ "$1" != "$2" ]; then

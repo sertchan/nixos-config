@@ -7,6 +7,7 @@
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkIf;
   inherit (lib.options) literalExpression mkEnableOption mkOption;
+  inherit (lib.strings) makeBinPath;
   inherit (lib.types) ints path str strMatching;
 
   cfg = config.modules.services.signedUpgrade;
@@ -17,100 +18,37 @@
   resolverAttempts = 12;
   resolverRetrySeconds = 5;
 
-  upgrade = pkgs.writeShellApplication {
-    name = unit;
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.bind.dnsutils
-      pkgs.gitMinimal
-      pkgs.gnupg
-      pkgs.gnused
-      config.nix.package
-      config.system.build.nixos-rebuild
-    ];
-    text = ''
-      repository=${stateDir}/repository
-      deployed=${stateDir}/deployed
-      branch="${cfg.branch}"
-      expected=${cfg.fingerprint}
-      attempts=${toString resolverAttempts}
-      retry=${toString resolverRetrySeconds}
+  toolPath = makeBinPath [
+    pkgs.coreutils
+    pkgs.bind.dnsutils
+    pkgs.gitMinimal
+    pkgs.gnupg
+    config.nix.package
+    config.system.build.nixos-rebuild
+  ];
 
-      resolves() {
-        probe="${unit}-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n').${cfg.resolverProbe}"
-        for _ in $(seq "$attempts"); do
-          status=$(dig +time=5 +tries=1 "$probe" A 2>/dev/null | sed -n 's/.*status: \([A-Z]*\).*/\1/p' || true)
-          case "$status" in
-            NOERROR | NXDOMAIN) return 0 ;;
-          esac
-          sleep "$retry"
-        done
-        return 1
-      }
+  upgrade =
+    pkgs.runCommandLocal unit {
+      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+      meta.mainProgram = unit;
 
-      restore() {
-        echo "$1, returning to $before"
-        nix-env --profile /nix/var/nix/profiles/system --set "$before"
-        "$before/bin/switch-to-configuration" switch
-        exit 1
-      }
-
-      if [ ! -d "$repository/.git" ]; then
-        git -c core.hooksPath=/dev/null clone --quiet --no-checkout "${cfg.repository}" "$repository"
-      else
-        git -C "$repository" remote set-url origin "${cfg.repository}"
-      fi
-      git -C "$repository" -c core.hooksPath=/dev/null fetch --quiet --force origin "+refs/heads/$branch:refs/remotes/origin/$branch"
-      rev=$(git -C "$repository" rev-parse --verify "refs/remotes/origin/$branch^{commit}")
-
-      GNUPGHOME=$(mktemp -d)
-      export GNUPGHOME
-      trap 'rm -rf "$GNUPGHOME" "${stateDir}/result"' EXIT
-      gpg --batch --quiet --import "${cfg.key}"
-
-      status=$(git -C "$repository" log -1 --format=%G? "$rev")
-      signer=$(git -C "$repository" log -1 --format=%GP "$rev")
-      case "$status" in
-        G | U) ;;
-        *)
-          echo "refusing $rev: signature status $status, a good signature is needed"
-          exit 1
-          ;;
-      esac
-      if [ "$signer" != "$expected" ]; then
-        echo "refusing $rev: signed by $signer, expected $expected"
-        exit 1
-      fi
-
-      if [ -s "$deployed" ]; then
-        last=$(cat "$deployed")
-        if [ "$last" = "$rev" ]; then
-          echo "already on $rev"
-          exit 0
-        fi
-        if ! git -C "$repository" merge-base --is-ancestor "$last" "$rev"; then
-          echo "refusing $rev: it does not descend from the deployed $last"
-          exit 1
-        fi
-      fi
-
-      git -C "$repository" -c core.hooksPath=/dev/null -c advice.detachedHead=false checkout --quiet --force --detach "$rev"
-      git -C "$repository" -c core.hooksPath=/dev/null clean -ffdx --quiet
-      cd ${stateDir}
-      nixos-rebuild build --flake "$repository#${cfg.host}"
-
-      before=$(readlink -f /run/current-system)
-      if ! timeout --kill-after=${toString switchKillGrace} ${toString cfg.switchTimeout} nixos-rebuild switch --flake "$repository#${cfg.host}"; then
-        restore "switch to $rev failed"
-      fi
-      if ! resolves; then
-        restore "$rev switched but the system resolver answers no lookups"
-      fi
-      printf '%s\n' "$rev" >"$deployed.tmp"
-      mv -Tf "$deployed.tmp" "$deployed"
-      echo "switched to $rev"
+      SU_UNIT = unit;
+      SU_STATE_DIR = stateDir;
+      SU_REPOSITORY = cfg.repository;
+      SU_BRANCH = cfg.branch;
+      SU_HOST = cfg.host;
+      SU_FINGERPRINT = cfg.fingerprint;
+      SU_KEY_PATH = "${cfg.key}";
+      SU_RESOLVER_PROBE = cfg.resolverProbe;
+      SU_SWITCH_TIMEOUT = toString cfg.switchTimeout;
+      SU_KILL_GRACE = toString switchKillGrace;
+      SU_ATTEMPTS = toString resolverAttempts;
+      SU_RETRY_SECS = toString resolverRetrySeconds;
+      SU_TOOL_PATH = toolPath;
+    } ''
+      mkdir -p "$out/bin"
+      rustc -O -D warnings -C strip=symbols --edition 2021 --check-cfg 'cfg(harness)' --check-cfg 'cfg(test)' -o "$out/bin/${unit}" ${./upgrade.rs}
     '';
-  };
 in {
   options.modules.services.signedUpgrade = {
     enable = mkEnableOption "switching to the newest signed commit of the configuration repository";

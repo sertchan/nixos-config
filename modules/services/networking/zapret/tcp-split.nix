@@ -48,7 +48,7 @@ in
         ${optionalString (zapret2.firewall.interfaces != null) "iifname != $WAN return"}
         ip saddr @local4 return
         ip6 saddr @local6 return
-        meta mark & $DESYNC_MARK == 0 meta l4proto tcp tcp sport $TCP_PORT ${packetFilter "reply"} queue num ${toString shared.splitQueue} bypass
+        meta l4proto tcp tcp sport $TCP_PORT tcp flags & (syn | ack) == (syn | ack) queue num ${toString shared.splitQueue} bypass
       }
     '';
 

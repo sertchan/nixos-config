@@ -9,6 +9,7 @@
 
   cfg = config.modules.services.zapret;
   shared = import ./shared.nix {inherit config lib;};
+  networkUnit = "zapret-network.service";
 
   selectFolder = pkgs.writeShellApplication {
     name = "zapret-network-select";
@@ -97,8 +98,8 @@ in
       };
 
       "nfqws2@default" = {
-        wants = ["zapret-network.service"];
-        after = ["zapret-network.service"];
+        wants = [networkUnit];
+        after = [networkUnit];
       };
     };
   }

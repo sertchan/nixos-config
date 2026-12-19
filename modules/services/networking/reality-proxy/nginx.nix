@@ -16,6 +16,16 @@
   plainPort = 80;
   anyIPv4 = "0.0.0.0";
   anyIPv6 = "[::]";
+  plainListen = [
+    {
+      addr = anyIPv4;
+      port = plainPort;
+    }
+    {
+      addr = anyIPv6;
+      port = plainPort;
+    }
+  ];
 
   fontFile = "comic-neue-bold.woff2";
 
@@ -64,16 +74,7 @@ in {
       virtualHosts = {
         "_" = {
           default = true;
-          listen = [
-            {
-              addr = anyIPv4;
-              port = plainPort;
-            }
-            {
-              addr = anyIPv6;
-              port = plainPort;
-            }
-          ];
+          listen = plainListen;
           locations."/".return = "444";
         };
         ${cfg.endpoint} = {
@@ -81,21 +82,15 @@ in {
           forceSSL = true;
           http2 = true;
           root = page;
-          listen = [
-            {
-              addr = anyIPv4;
-              port = plainPort;
-            }
-            {
-              addr = anyIPv6;
-              port = plainPort;
-            }
-            {
-              addr = loopback;
-              inherit (site) port;
-              ssl = true;
-            }
-          ];
+          listen =
+            plainListen
+            ++ [
+              {
+                addr = loopback;
+                inherit (site) port;
+                ssl = true;
+              }
+            ];
         };
       };
     };

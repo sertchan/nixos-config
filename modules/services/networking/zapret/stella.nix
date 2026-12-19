@@ -5,9 +5,9 @@
   ...
 }: let
   inherit (builtins) attrValues concatLists filter sort;
-  inherit (lib.strings) hasPrefix intersperse optionalString;
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkAfter mkIf;
+  inherit (lib.strings) hasPrefix intersperse optionalString;
 
   cfg = config.modules.services.zapret;
   stella = config.modules.services.stella or {enable = false;};

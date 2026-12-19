@@ -11,6 +11,7 @@
 
   cfg = config.modules.services.signedUpgrade;
   unit = "signed-upgrade";
+  networkOnline = "network-online.target";
   stateDir = "/var/lib/${unit}";
   switchKillGrace = 30;
   resolverAttempts = 12;
@@ -20,7 +21,7 @@
     name = unit;
     runtimeInputs = [
       pkgs.coreutils
-      pkgs.dnsutils
+      pkgs.bind.dnsutils
       pkgs.gitMinimal
       pkgs.gnupg
       pkgs.gnused
@@ -214,8 +215,8 @@ in {
           SystemCallArchitectures = "native";
         };
         startAt = cfg.dates;
-        after = ["network-online.target"];
-        wants = ["network-online.target"];
+        after = [networkOnline];
+        wants = [networkOnline];
       };
 
       timers.${unit}.timerConfig.Persistent = true;

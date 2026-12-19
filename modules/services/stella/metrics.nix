@@ -14,6 +14,9 @@
   metricsDir = "/run/stella-metrics";
   hostmetricsDir = "/run/hostmetrics";
   cpuDir = "/run/hostmetrics-cpu";
+  multiUser = "multi-user.target";
+  tmpfilesUnit = "systemd-tmpfiles-setup.service";
+  perfSyscallFilter = ["@system-service" "perf_event_open" "~@privileged"];
   rootDir = {
     mode = "0755";
     user = "root";
@@ -130,8 +133,8 @@ in {
       services = {
         stella-metrics-perf = {
           description = "Export GPU engine busy time and DRAM bandwidth from perf counters for unprivileged readers";
-          wantedBy = ["multi-user.target"];
-          after = ["systemd-tmpfiles-setup.service"];
+          wantedBy = [multiUser];
+          after = [tmpfilesUnit];
           serviceConfig =
             commonHardening
             // {
@@ -139,7 +142,7 @@ in {
               RestartSec = 30;
               PrivateDevices = true;
               CapabilityBoundingSet = "CAP_PERFMON";
-              SystemCallFilter = ["@system-service" "perf_event_open" "~@privileged"];
+              SystemCallFilter = perfSyscallFilter;
               MemoryMax = "64M";
               TasksMax = 16;
               ExecStart = getExe perfScript;
@@ -148,8 +151,8 @@ in {
 
         hostmetrics-cpu = {
           description = "Export turbostat package C-states, busy frequency and power for unprivileged readers";
-          wantedBy = ["multi-user.target"];
-          after = ["systemd-tmpfiles-setup.service"];
+          wantedBy = [multiUser];
+          after = [tmpfilesUnit];
           serviceConfig =
             commonHardening
             // {
@@ -164,7 +167,7 @@ in {
                 "/dev/cpu_dma_latency r"
               ];
               CapabilityBoundingSet = "CAP_SYS_RAWIO CAP_PERFMON";
-              SystemCallFilter = ["@system-service" "perf_event_open" "~@privileged"];
+              SystemCallFilter = perfSyscallFilter;
               MemoryMax = "64M";
               TasksMax = 16;
               ExecStart = getExe cpuScript;
@@ -173,8 +176,8 @@ in {
 
         hostmetrics = {
           description = "Export RAPL energy counters for unprivileged readers";
-          wantedBy = ["multi-user.target"];
-          after = ["systemd-tmpfiles-setup.service"];
+          wantedBy = [multiUser];
+          after = [tmpfilesUnit];
           serviceConfig =
             commonHardening
             // {
@@ -191,7 +194,7 @@ in {
 
         hostmetrics-nvme = {
           description = "Export NVMe SMART health counters for unprivileged readers";
-          after = ["systemd-tmpfiles-setup.service"];
+          after = [tmpfilesUnit];
           serviceConfig =
             commonHardening
             // {

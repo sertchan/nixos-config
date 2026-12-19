@@ -4,6 +4,7 @@
   pkgs,
   ...
 }: let
+  inherit (lib.meta) getExe';
   inherit (lib.strings) escapeShellArg;
   inherit (pkgs) niri;
 
@@ -20,7 +21,7 @@ in {
       passthru = {inherit (niri) providedSessions;};
       postBuild = ''
         rm "$out/bin/niri-session"
-        cp ${niri}/bin/niri-session "$out/bin/niri-session"
+        cp ${getExe' niri "niri-session"} "$out/bin/niri-session"
         substituteInPlace "$out/bin/niri-session" \
           --replace-fail ${escapeShellArg importWholeEnvironment} ${escapeShellArg importNamedEnvironment}
       '';

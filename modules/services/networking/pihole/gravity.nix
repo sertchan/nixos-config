@@ -16,6 +16,7 @@
 
   ftlUnit = "pihole-ftl.service";
   setupUnit = "pihole-ftl-setup.service";
+  networkOnline = "network-online.target";
   localMount = "/run/pihole-local-lists";
   hasLocalLists = local.directory != null;
   localBind.BindReadOnlyPaths = mkIf hasLocalLists ["${local.directory}:${localMount}"];
@@ -107,8 +108,8 @@ in {
 
         pihole-lists = {
           description = "Keep the Pi-hole blocklists equal to modules.services.pihole.lists and localLists";
-          after = [ftlUnit setupUnit "network-online.target"];
-          wants = ["network-online.target"];
+          after = [ftlUnit setupUnit networkOnline];
+          wants = [networkOnline];
           requires = [ftlUnit];
           wantedBy = ["multi-user.target"];
           restartTriggers = [declaredLists];
@@ -123,8 +124,8 @@ in {
 
         pihole-gravity = {
           description = "Refresh the Pi-hole blocklists";
-          after = ["network-online.target" ftlUnit];
-          wants = ["network-online.target"];
+          after = [networkOnline ftlUnit];
+          wants = [networkOnline];
           requires = [ftlUnit];
           serviceConfig =
             sandbox

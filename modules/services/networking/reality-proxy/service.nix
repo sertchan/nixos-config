@@ -13,6 +13,7 @@
   cfg = config.modules.services.realityProxy;
   shared = import ./shared.nix {inherit config lib;};
 
+  keysUnit = "sing-box-reality-keys.service";
   memoryCeiling = "512M";
   goMemoryLimit = "384MiB";
   goGarbagePercent = "200";
@@ -258,8 +259,8 @@ in {
     };
 
     systemd.services.sing-box = {
-      requires = ["sing-box-reality-keys.service"];
-      after = ["sing-box-reality-keys.service"];
+      requires = [keysUnit];
+      after = [keysUnit];
       environment = {
         GOGC = goGarbagePercent;
         GOMEMLIMIT = goMemoryLimit;

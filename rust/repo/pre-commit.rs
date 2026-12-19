@@ -49,27 +49,37 @@ const GITLEAKS_BIN: &str = match option_env!("GITLEAKS_BIN") {
     None => "gitleaks",
 };
 
-fn staged_files(patterns: &[&str]) -> Vec<String> {
-    Command::new(GIT_BIN)
+fn staged_files() -> Result<Vec<String>, String> {
+    let out = Command::new(GIT_BIN)
         .args([
             "diff",
             "--cached",
             "--name-only",
             "--diff-filter=ACMR",
-            "--",
+            "-z",
         ])
-        .args(patterns)
         .output()
-        .ok()
-        .filter(|out| out.status.success())
-        .and_then(|out| String::from_utf8(out.stdout).ok())
-        .map(|text| {
-            text.lines()
-                .filter(|line| !line.is_empty())
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
+        .map_err(|err| format!("git diff --cached failed: {err}"))?;
+    if !out.status.success() {
+        return Err(format!("git diff --cached exited with {}", out.status));
+    }
+    let mut files = Vec::new();
+    for entry in out.stdout.split(|&b| b == 0) {
+        if entry.is_empty() {
+            continue;
+        }
+        let path = String::from_utf8(entry.to_vec())
+            .map_err(|err| format!("non-utf8 staged path: {err}"))?;
+        files.push(path);
+    }
+    Ok(files)
+}
+
+fn has_ext(path: &str, ext: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .and_then(|s| s.to_str())
+        == Some(ext)
 }
 
 fn run_ok(bin: &str, prefix: &[&str], files: &[String]) -> bool {
@@ -97,10 +107,33 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    let nix_files = staged_files(&["*.nix"]);
-    let lua_files = staged_files(&["*.lua"]);
-    let rs_files = staged_files(&["*.rs"]);
-    let legacy_files = staged_files(&["*.sh", "*.c", "*.awk", "*.jq"]);
+    let all_staged = match staged_files() {
+        Ok(files) => files,
+        Err(err) => {
+            eprintln!("pre-commit: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let mut nix_files = Vec::new();
+    let mut lua_files = Vec::new();
+    let mut rs_files = Vec::new();
+    let mut legacy_files = Vec::new();
+    for path in all_staged {
+        if has_ext(&path, "nix") {
+            nix_files.push(path);
+        } else if has_ext(&path, "lua") {
+            lua_files.push(path);
+        } else if has_ext(&path, "rs") {
+            rs_files.push(path);
+        } else if has_ext(&path, "sh")
+            || has_ext(&path, "c")
+            || has_ext(&path, "awk")
+            || has_ext(&path, "jq")
+        {
+            legacy_files.push(path);
+        }
+    }
 
     let mut failed = false;
 

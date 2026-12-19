@@ -68,6 +68,13 @@ fn start_daemon(daemon: &mut Option<Child>) {
         if daemon_ready() {
             return;
         }
+        if let Some(child) = daemon.as_mut()
+            && matches!(child.try_wait(), Ok(Some(_)) | Err(_))
+        {
+            *daemon = None;
+            eprintln!("awww-daemon exited before answering a query");
+            return;
+        }
         sleep(DAEMON_POLL);
     }
 

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 use nixos_json::{Json, parse as parse_json};
+use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::io::{self, Read};
@@ -930,9 +931,11 @@ fn collect_rs_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<()
 }
 
 fn diff_rust_inventory(actual: &[String], expected: &[String]) -> Vec<Finding> {
+    let actual_set: HashSet<&str> = actual.iter().map(String::as_str).collect();
+    let expected_set: HashSet<&str> = expected.iter().map(String::as_str).collect();
     let mut findings = Vec::new();
     for path in actual {
-        if !expected.iter().any(|item| item == path) {
+        if !expected_set.contains(path.as_str()) {
             findings.push(Finding {
                 rule: "rust-inventory",
                 at: format!("rust/{path}"),
@@ -945,7 +948,7 @@ fn diff_rust_inventory(actual: &[String], expected: &[String]) -> Vec<Finding> {
         }
     }
     for path in expected {
-        if !actual.iter().any(|item| item == path) {
+        if !actual_set.contains(path.as_str()) {
             findings.push(Finding {
                 rule: "rust-inventory",
                 at: format!("rust/{path}"),
@@ -1015,15 +1018,25 @@ fn json_string(obj: &Json, key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("clippy manifest missing string '{key}'"))
 }
 
-fn run_clippy_driver(args: &[String]) -> Result<(), String> {
+struct TempDirGuard {
+    path: PathBuf,
+}
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+fn run_clippy_driver(args: &[String], src: &str) -> Result<(), String> {
     let status = Command::new(CLIPPY_BIN)
         .args(args)
         .status()
-        .map_err(|err| format!("failed to run {CLIPPY_BIN}: {err}"))?;
+        .map_err(|err| format!("failed to run {CLIPPY_BIN} on {src}: {err}"))?;
     if status.success() {
         Ok(())
     } else {
-        Err(format!("clippy-driver exited with {status}"))
+        Err(format!("clippy-driver failed on {src} ({status})"))
     }
 }
 
@@ -1098,6 +1111,24 @@ fn run_rust_clippy(rust_dir: &Path, manifest_path: &Path, started: Instant) -> E
         );
     }
 
+    let scratch_dir = env::temp_dir().join(format!(
+        "nixos-lint-clippy-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos())
+    ));
+    if let Err(err) = fs::create_dir_all(&scratch_dir) {
+        eprintln!(
+            "nixos-lint: failed to create {}: {err}",
+            scratch_dir.display()
+        );
+        return ExitCode::from(2);
+    }
+    let _scratch_guard = TempDirGuard {
+        path: scratch_dir.clone(),
+    };
+
     let mut common = vec![
         "--emit=metadata".to_owned(),
         "--edition".to_owned(),
@@ -1124,9 +1155,9 @@ fn run_rust_clippy(rust_dir: &Path, manifest_path: &Path, started: Instant) -> E
             args.push("harness".to_owned());
         }
         args.push("-o".to_owned());
-        args.push(out_name.to_owned());
+        args.push(scratch_dir.join(out_name).to_string_lossy().into_owned());
         args.push(rust_dir.join(src).to_string_lossy().into_owned());
-        run_clippy_driver(&args)
+        run_clippy_driver(&args, src)
     };
 
     let mut targets = 0usize;
@@ -1236,9 +1267,15 @@ fn main() -> ExitCode {
             let mut grace_days = 7i64;
             let mut idx = 2usize;
             while idx < args.len() {
-                if args[idx] == "--grace-days"
-                    && let Some(val) = args.get(idx + 1).and_then(|v| v.parse().ok())
-                {
+                if args[idx] == "--grace-days" {
+                    let Some(val) = args.get(idx + 1).and_then(|v| v.parse::<i64>().ok()) else {
+                        eprintln!("nixos-lint: --grace-days requires an integer value");
+                        return ExitCode::from(2);
+                    };
+                    if val < 0 {
+                        eprintln!("nixos-lint: --grace-days must be non-negative");
+                        return ExitCode::from(2);
+                    }
                     grace_days = val;
                     idx += 2;
                     continue;

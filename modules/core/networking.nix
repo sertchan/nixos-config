@@ -56,15 +56,40 @@ in {
     kernel.sysctl = networkHardening // tcpTuning;
   };
 
-  services.resolved = {
-    enable = mkDefault true;
-    settings = {
-      Resolve = {
-        DNSOverTLS = mkDefault "true";
-        Domains = ["~."];
-        LLMNR = "false";
-        MulticastDNS = "false";
-        FallbackDNS = [];
+  services = {
+    ntpd-rs = {
+      enable = mkDefault true;
+      useNetworkingTimeServers = false;
+      settings.source = [
+        {
+          mode = "nts";
+          address = "time.cloudflare.com";
+        }
+        {
+          mode = "nts";
+          address = "nts.netnod.se";
+        }
+        {
+          mode = "nts";
+          address = "ptbtime1.ptb.de";
+        }
+        {
+          mode = "nts";
+          address = "ptbtime2.ptb.de";
+        }
+      ];
+    };
+
+    resolved = {
+      enable = mkDefault true;
+      settings = {
+        Resolve = {
+          DNSOverTLS = mkDefault "true";
+          Domains = ["~."];
+          LLMNR = "false";
+          MulticastDNS = "false";
+          FallbackDNS = [];
+        };
       };
     };
   };

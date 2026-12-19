@@ -1,6 +1,7 @@
 {
   imports = [
     ./audio.nix
+    ./bluetooth.nix
     ./clipboard.nix
     ./file-manager.nix
     ./fonts.nix

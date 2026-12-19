@@ -3,13 +3,14 @@
 
   modulePath = ../modules;
 
-  base = [
+  core = [
     (modulePath + /options/device.nix)
     (modulePath + /options/system.nix)
     (modulePath + /options/style.nix)
     (modulePath + /core)
-    (modulePath + /services/coredump.nix)
-    (modulePath + /profiles/turk-telekom.nix)
+  ];
+
+  services = [
     (modulePath + /services/signed-upgrade)
     (modulePath + /services/stella)
     (modulePath + /services/networking/pihole)
@@ -19,6 +20,10 @@
     (modulePath + /services/networking/traffic-shaping.nix)
   ];
 
+  profiles = [
+    (modulePath + /profiles/turk-telekom.nix)
+  ];
+
   desktop = [
     inputs.home-manager.nixosModules.home-manager
     ../homes
@@ -26,7 +31,6 @@
   ];
 
   hardware = {
-    bluetooth = modulePath + /hardware/bluetooth.nix;
     intelGpu = modulePath + /hardware/intel-gpu.nix;
     intelWifi = modulePath + /hardware/intel-wifi.nix;
   };
@@ -34,10 +38,11 @@ in {
   arda-nirvana = nixosSystem {
     specialArgs = {inherit inputs;};
     modules =
-      base
+      core
+      ++ services
+      ++ profiles
       ++ desktop
       ++ [
-        hardware.bluetooth
         hardware.intelGpu
         hardware.intelWifi
         ./arda-nirvana

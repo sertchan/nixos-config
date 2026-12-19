@@ -105,11 +105,21 @@ impl Json {
                 a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.equals(y))
             }
             (Json::Object(a), Json::Object(b)) => {
-                a.len() == b.len()
-                    && a.iter()
-                        .all(|(k, v)| b.iter().any(|(bk, bv)| bk == k && v.equals(bv)))
-                    && b.iter()
-                        .all(|(k, v)| a.iter().any(|(ak, av)| ak == k && v.equals(av)))
+                if a.len() != b.len() {
+                    return false;
+                }
+                let mut matched = vec![false; b.len()];
+                for (ak, av) in a {
+                    let Some(idx) = b
+                        .iter()
+                        .enumerate()
+                        .position(|(i, (bk, bv))| !matched[i] && bk == ak && av.equals(bv))
+                    else {
+                        return false;
+                    };
+                    matched[idx] = true;
+                }
+                true
             }
             _ => false,
         }
@@ -277,8 +287,15 @@ impl<'a> Parser<'a> {
             self.pos += 1;
         }
         let digits_start = self.pos;
-        while self.peek().is_some_and(|b| b.is_ascii_digit()) {
+        if self.peek() == Some(b'0') {
             self.pos += 1;
+            if self.peek().is_some_and(|b| b.is_ascii_digit()) {
+                return None;
+            }
+        } else {
+            while self.peek().is_some_and(|b| b.is_ascii_digit()) {
+                self.pos += 1;
+            }
         }
         if self.pos == digits_start {
             return None;
@@ -417,8 +434,17 @@ mod tests {
     }
 
     #[test]
-    fn rejects_trailing_garbage_and_excessive_depth() {
+    fn rejects_trailing_garbage_leading_zeros_and_excessive_depth() {
         assert!(parse(b"{} extra").is_none());
+        assert!(parse(b"01").is_none());
+        assert!(parse(b"-01").is_none());
+        assert!(parse(b"00").is_none());
+        assert!(parse(b"0").is_some());
+        assert!(parse(b"-0.5").is_some());
+        assert!(parse(b"0e1").is_some());
+        let dup_a = parse(br#"{"x":1,"x":1,"x":2}"#).unwrap();
+        let dup_b = parse(br#"{"x":1,"x":2,"x":2}"#).unwrap();
+        assert!(!dup_a.equals(&dup_b));
         let deep = "[".repeat(70) + &"]".repeat(70);
         assert!(parse(deep.as_bytes()).is_none());
     }

@@ -9,4 +9,4 @@
 ./repo           # nixos-lint, fmt wrapper and git hooks
 ```
 
-all helper binaries live here instead of shell scripts. std only, no external crates, built via nix/flake/rust.nix
+all helper binaries live here instead of shell scripts. std only, no external crates, built via `nix/flake/rust.nix`

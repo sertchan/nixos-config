@@ -8,4 +8,4 @@
 ./homes       # home manager configs, one dir per user
 ```
 
-everything nix sits here. root flake.nix only pins inputs and points into this dir
+everything nix sits here. root `flake.nix` only pins inputs and points into this dir

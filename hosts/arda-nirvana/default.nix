@@ -25,10 +25,7 @@ in {
     profiles.turkTelekom.enable = true;
 
     services = {
-      stella = {
-        enable = true;
-        inherit user;
-      };
+      stella.enable = true;
       wireshark = {
         enable = true;
         users = [user];
@@ -37,7 +34,6 @@ in {
         enable = true;
         repository = "https://github.com/sertchan/nixos-config.git";
         fingerprint = "74D1EBA78DFCCE3A9E5933A425BB04A414B35B1C";
-        operator = user;
       };
       pihole = {
         enable = true;
@@ -95,6 +91,7 @@ in {
     };
 
     system = {
+      mainUser = user;
       audio.enable = true;
       bluetooth.enable = true;
     };

@@ -9,7 +9,7 @@
 
   inherit (inputs) self;
   host = self.nixosConfigurations.arda-nirvana.config;
-  niriConfig = host.home-manager.users.seyhan.xdg.configFile.niri.source;
+  niriConfig = host.home-manager.users.${host.modules.system.mainUser}.xdg.configFile.niri.source;
 
   allWarnings =
     host.warnings
@@ -32,10 +32,13 @@
           fsType = "ext4";
         };
         system.stateVersion = host.system.stateVersion;
-        modules.services.realityProxy = {
-          enable = true;
-          endpoint = "vps.example.com";
-          users.client = {};
+        modules = {
+          system.mainUser = "admin";
+          services.realityProxy = {
+            enable = true;
+            endpoint = "vps.example.com";
+            users.client = {};
+          };
         };
       }
     ];
@@ -53,6 +56,9 @@
     ]
     ++ optionals (vpsConfig.modules.device.wirelessInterface != null) [
       "expected standalone VPS wirelessInterface to default to null"
+    ]
+    ++ optionals (!(vpsConfig.users.users ? admin) || vpsConfig.users.users ? seyhan) [
+      "expected standalone VPS to create only the configured mainUser"
     ];
 
   mkCheck = name: nativeBuildInputs: script:

@@ -1,7 +1,13 @@
-{pkgs, ...}: {
+{
+  config,
+  pkgs,
+  ...
+}: let
+  sys = config.modules.system;
+in {
   users = {
     defaultUserShell = pkgs.zsh;
-    users.seyhan = {
+    users.${sys.mainUser} = {
       isNormalUser = true;
       linger = true;
       extraGroups = [

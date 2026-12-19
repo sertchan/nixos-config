@@ -5,6 +5,7 @@
 }: let
   inherit (lib.modules) mkDefault;
 
+  sys = config.modules.system;
   mib = 1024 * 1024;
   gib = 1024 * mib;
   downloadBufferBytes = 64 * mib;
@@ -70,6 +71,6 @@ in {
 
   programs.nh = {
     enable = true;
-    flake = mkDefault "${config.users.users.seyhan.home}/sertchan/nixos-config";
+    flake = mkDefault "${config.users.users.${sys.mainUser}.home}/sertchan/nixos-config";
   };
 }

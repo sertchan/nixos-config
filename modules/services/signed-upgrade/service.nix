@@ -170,6 +170,8 @@ in {
 
     operator = mkOption {
       type = str;
+      default = config.modules.system.mainUser;
+      defaultText = literalExpression "config.modules.system.mainUser";
       description = "User that may start the service through polkit without a password. The user cannot pass arguments to it";
     };
 

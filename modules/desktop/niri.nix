@@ -8,7 +8,7 @@
   inherit (lib.strings) escapeShellArg;
   inherit (pkgs) niri;
 
-  user = config.users.users.seyhan;
+  user = config.users.users.${config.modules.system.mainUser};
 
   importWholeEnvironment = "systemctl --user import-environment";
   importNamedEnvironment = "${importWholeEnvironment} $(awk 'BEGIN{for (name in ENVIRON) if (name != \"AWKPATH\" && name != \"AWKLIBPATH\") print name}')";

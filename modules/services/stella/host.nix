@@ -4,7 +4,7 @@
   ...
 }: let
   inherit (lib.modules) mkDefault mkIf;
-  inherit (lib.options) mkEnableOption mkOption;
+  inherit (lib.options) literalExpression mkEnableOption mkOption;
   inherit (lib.types) str;
 
   cfg = config.modules.services.stella;
@@ -45,6 +45,8 @@ in {
 
     user = mkOption {
       type = str;
+      default = config.modules.system.mainUser;
+      defaultText = literalExpression "config.modules.system.mainUser";
       description = "User account that runs Stella scans and receives elevated file descriptor limits and DPI group membership";
     };
   };

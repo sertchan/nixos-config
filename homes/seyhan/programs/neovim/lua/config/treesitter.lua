@@ -1,10 +1,6 @@
 local max_filesize = 512 * 1024
 
-local opt = vim.opt
-
-opt.foldmethod = "expr"
-opt.foldexpr = "v:lua.vim.treesitter.foldexpr()"
-opt.foldlevelstart = 99
+vim.opt.foldlevelstart = 99
 
 vim.api.nvim_create_autocmd("FileType", {
 	group = vim.api.nvim_create_augroup("TreesitterHighlight", { clear = true }),
@@ -17,6 +13,8 @@ vim.api.nvim_create_autocmd("FileType", {
 		local language = vim.treesitter.language.get_lang(args.match)
 		if language and vim.treesitter.language.add(language) then
 			vim.treesitter.start(args.buf, language)
+			vim.wo[0][0].foldmethod = "expr"
+			vim.wo[0][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
 		end
 	end,
 })

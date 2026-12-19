@@ -13,6 +13,12 @@ lint.linters_by_ft = {
 	yaml = { "yamllint" },
 }
 
+lint.linters["markdownlint-cli2"] = require("lint.util").wrap(lint.linters["markdownlint-cli2"], function(diagnostic)
+	if not diagnostic.message:match("^error MD013/") then
+		return diagnostic
+	end
+end)
+
 lint.linters.luacheck.args = {
 	"--globals",
 	"vim",

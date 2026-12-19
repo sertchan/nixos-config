@@ -47,8 +47,18 @@ local function place()
 	end
 end
 
+local pending = false
+
 local function replace()
-	vim.schedule(place)
+	if pending then
+		return
+	end
+
+	pending = true
+	vim.schedule(function()
+		pending = false
+		place()
+	end)
 end
 
 local group = vim.api.nvim_create_augroup("MessagesOffExplorer", { clear = true })

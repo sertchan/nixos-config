@@ -24,6 +24,8 @@ test("session and weekly quotas keep fractions and optional reset times", () => 
 test("failed commands and invalid buckets do not report limits", () => {
   assert.throws(() => parseAgyUsage("invalid"), SyntaxError);
   assert.equal(parseAgyUsage('{"status":"ERROR"}'), undefined);
+  assert.equal(parseAgyUsage('{"status":"SUCCESS","command":{"name":"usage","data":{}}}'), undefined);
+  assert.equal(parseAgyUsage('{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini"}]}}}'), undefined);
   assert.equal(parseAgyUsage(response([
     { id: "bad", remaining_fraction: 2 },
     { id: "bad", remaining_fraction: "1" },
@@ -32,6 +34,7 @@ test("failed commands and invalid buckets do not report limits", () => {
   ])), undefined);
 });
 
-test("other configured executables do not run", async () => {
+test("other or missing configured executables do not run", async () => {
   assert.equal(await readAgyUsage(process.execPath, "/missing"), undefined);
+  assert.equal(await readAgyUsage("/missing", process.execPath), undefined);
 });

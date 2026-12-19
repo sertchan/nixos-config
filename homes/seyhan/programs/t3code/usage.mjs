@@ -4,10 +4,10 @@ import { promisify } from "node:util";
 
 export function parseAgyUsage(text) {
   const { status, command } = JSON.parse(text);
-  if (status !== "SUCCESS" || command?.name !== "usage") return;
-  const groups = command.data.groups.map(({ name, buckets }) => ({
-    displayName: name,
-    buckets: buckets.filter(bucket =>
+  if (status !== "SUCCESS" || command?.name !== "usage" || !Array.isArray(command.data?.groups)) return;
+  const groups = command.data.groups.map(group => ({
+    displayName: group?.name,
+    buckets: (Array.isArray(group?.buckets) ? group.buckets : []).filter(bucket =>
       typeof bucket?.id === "string" && bucket.id.trim() &&
       Number.isFinite(bucket.remaining_fraction) &&
       bucket.remaining_fraction >= 0 && bucket.remaining_fraction <= 1 &&
@@ -25,8 +25,18 @@ export function parseAgyUsage(text) {
 }
 
 export async function readAgyUsage(configured, executable) {
-  if (await realpath(configured) !== executable) return;
-  const { stdout } = await promisify(execFile)(executable, ["usage", "--json"], {
+  let configuredPath;
+  let executablePath;
+  try {
+    [configuredPath, executablePath] = await Promise.all([
+      realpath(configured),
+      realpath(executable),
+    ]);
+  } catch {
+    return;
+  }
+  if (configuredPath !== executablePath) return;
+  const { stdout } = await promisify(execFile)(executablePath, ["usage", "--json"], {
     timeout: 10000,
     killSignal: "SIGKILL",
     maxBuffer: 262144,

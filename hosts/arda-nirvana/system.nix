@@ -133,6 +133,10 @@ in {
       };
     };
     kernelModules = ["kvm-intel"];
+    extraModprobeConfig = ''
+      options iwlwifi power_save=0
+      options iwlmvm power_scheme=1
+    '';
     kernelParams = ["mem_sleep_default=deep" "video=eDP-1:d"];
     kernel.sysctl = {
       "vm.swappiness" = 180;

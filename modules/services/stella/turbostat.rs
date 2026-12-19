@@ -58,10 +58,10 @@ fn push_metric(prom: &mut String, metric: &str, raw_val: &str) {
 }
 
 fn write_atomic(tmp: &Path, dst: &Path, data: &[u8]) {
-    if let Ok(meta) = fs::symlink_metadata(tmp) {
-        if meta.file_type().is_symlink() {
-            return;
-        }
+    if let Ok(meta) = fs::symlink_metadata(tmp)
+        && meta.file_type().is_symlink()
+    {
+        return;
     }
 
     let result = OpenOptions::new()
@@ -115,10 +115,10 @@ impl TurbostatParser {
             if is_deep_pkg_cstate(col) {
                 self.deep_indices.push(idx);
             }
-            if let Some(num) = core_cstate_number(col) {
-                if best_core.is_none_or(|(best, _)| num > best) {
-                    best_core = Some((num, idx));
-                }
+            if let Some(num) = core_cstate_number(col)
+                && best_core.is_none_or(|(best, _)| num > best)
+            {
+                best_core = Some((num, idx));
             }
         }
         self.deepest_core_index = best_core.map(|(_, idx)| idx);
@@ -161,23 +161,22 @@ impl TurbostatParser {
         let mut deep_sum = 0.0_f64;
         let mut deep_seen = false;
         for &idx in &self.deep_indices {
-            if let Some(&cell) = fields.get(idx) {
-                if is_unsigned_decimal(cell) {
-                    if let Ok(parsed) = cell.parse::<f64>() {
-                        deep_sum += parsed;
-                        deep_seen = true;
-                    }
-                }
+            if let Some(&cell) = fields.get(idx)
+                && is_unsigned_decimal(cell)
+                && let Ok(parsed) = cell.parse::<f64>()
+            {
+                deep_sum += parsed;
+                deep_seen = true;
             }
         }
         if deep_seen {
             let _ = writeln!(prom, "stella_cpu_package_deep_idle_percent {deep_sum:.2}");
         }
 
-        if let Some(idx) = self.deepest_core_index {
-            if let Some(&cell) = fields.get(idx) {
-                push_metric(&mut prom, "stella_cpu_core_deepest_idle_percent", cell);
-            }
+        if let Some(idx) = self.deepest_core_index
+            && let Some(&cell) = fields.get(idx)
+        {
+            push_metric(&mut prom, "stella_cpu_core_deepest_idle_percent", cell);
         }
         if let Some(v) = value("UncMHz") {
             push_metric(&mut prom, "stella_cpu_uncore_mhz", v);
@@ -185,21 +184,19 @@ impl TurbostatParser {
         if let Some(v) = value("LLC%hit") {
             push_metric(&mut prom, "stella_cpu_llc_hit_percent", v);
         }
-        if let Some(v) = value("LLCMRPS") {
-            if is_unsigned_decimal(v) {
-                if let Ok(mrps) = v.parse::<f64>() {
-                    let refs = mrps * 1_000_000.0;
-                    let _ = writeln!(prom, "stella_cpu_llc_references_per_second {refs:.0}");
-                }
-            }
+        if let Some(v) = value("LLCMRPS")
+            && is_unsigned_decimal(v)
+            && let Ok(mrps) = v.parse::<f64>()
+        {
+            let refs = mrps * 1_000_000.0;
+            let _ = writeln!(prom, "stella_cpu_llc_references_per_second {refs:.0}");
         }
-        if let Some(v) = value("GFX%rc6") {
-            if is_unsigned_decimal(v) {
-                if let Ok(rc6) = v.parse::<f64>() {
-                    let busy = 100.0 - rc6;
-                    let _ = writeln!(prom, "stella_gpu_busy_percent {busy:.2}");
-                }
-            }
+        if let Some(v) = value("GFX%rc6")
+            && is_unsigned_decimal(v)
+            && let Ok(rc6) = v.parse::<f64>()
+        {
+            let busy = 100.0 - rc6;
+            let _ = writeln!(prom, "stella_gpu_busy_percent {busy:.2}");
         }
         if let Some(v) = value("GFXMHz") {
             push_metric(&mut prom, "stella_gpu_mhz", v);
@@ -213,7 +210,7 @@ impl TurbostatParser {
 }
 
 fn main() {
-    let mut child = match Command::new(STDBUF_BIN)
+    let Ok(mut child) = Command::new(STDBUF_BIN)
         .args([
             "-oL",
             TURBOSTAT_BIN,
@@ -224,14 +221,12 @@ fn main() {
         ])
         .stdout(Stdio::piped())
         .spawn()
-    {
-        Ok(child) => child,
-        Err(_) => std::process::exit(1),
+    else {
+        std::process::exit(1);
     };
 
-    let stdout = match child.stdout.take() {
-        Some(stdout) => stdout,
-        None => std::process::exit(1),
+    let Some(stdout) = child.stdout.take() else {
+        std::process::exit(1);
     };
 
     let prom_tmp = Path::new(PROM_TMP);

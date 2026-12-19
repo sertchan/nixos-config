@@ -166,10 +166,7 @@ impl Drop for TempGuard {
 fn parse_dig_status(output: &str) -> Option<&str> {
     for line in output.lines() {
         if let Some((_, tail)) = line.split_once("status: ") {
-            let status: String = tail
-                .chars()
-                .take_while(|c| c.is_ascii_uppercase())
-                .collect();
+            let status: String = tail.chars().take_while(char::is_ascii_uppercase).collect();
             if !status.is_empty() {
                 return match status.as_str() {
                     "NOERROR" => Some("NOERROR"),
@@ -286,7 +283,19 @@ fn run(cfg: &Config) -> Result<(), String> {
     let deployed = cfg.state_dir.join("deployed");
     let repo_str = repository.to_string_lossy().into_owned();
 
-    if !repository.join(".git").is_dir() {
+    if repository.join(".git").is_dir() {
+        run_checked(
+            cmd(cfg, "git").args([
+                "-C",
+                &repo_str,
+                "remote",
+                "set-url",
+                "origin",
+                &cfg.repository,
+            ]),
+            "git remote set-url",
+        )?;
+    } else {
         run_checked(
             cmd(cfg, "git").args([
                 "-c",
@@ -298,18 +307,6 @@ fn run(cfg: &Config) -> Result<(), String> {
                 &repo_str,
             ]),
             "git clone",
-        )?;
-    } else {
-        run_checked(
-            cmd(cfg, "git").args([
-                "-C",
-                &repo_str,
-                "remote",
-                "set-url",
-                "origin",
-                &cfg.repository,
-            ]),
-            "git remote set-url",
         )?;
     }
 

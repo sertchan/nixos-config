@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  rust,
   ...
 }: let
   inherit (builtins) pathExists;
@@ -13,6 +14,7 @@ in {
     verbose = true;
     useGlobalPkgs = true;
     useUserPackages = true;
+    extraSpecialArgs = {inherit rust;};
     backupFileExtension = "backup";
     sharedModules = [{programs.home-manager.enable = true;}];
     users = optionalAttrs (pathExists userDir) {${user} = userDir;};

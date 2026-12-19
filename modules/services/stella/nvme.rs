@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use nixos_json::{Json, parse as parse_json};
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -22,243 +23,11 @@ const METRICS_DIR: &str = match option_env!("METRICS_DIR") {
     None => "/run/stella-metrics",
 };
 
-const MAX_JSON_DEPTH: usize = 64;
-
-enum Json {
-    Null,
-    Bool,
-    Number(String),
-    Str,
-    Array(Vec<Json>),
-    Object(Vec<(String, Json)>),
-}
-
-impl Json {
-    fn get(&self, key: &str) -> Option<&Json> {
-        match self {
-            Json::Object(entries) => entries.iter().find(|(k, _)| k == key).map(|(_, v)| v),
-            _ => None,
-        }
-    }
-
-    fn index(&self, idx: usize) -> Option<&Json> {
-        match self {
-            Json::Array(items) => items.get(idx),
-            _ => None,
-        }
-    }
-
-    fn as_u128(&self) -> Option<u128> {
-        match self {
-            Json::Number(raw) => raw.parse::<u128>().ok(),
-            _ => None,
-        }
-    }
-}
-
-struct Parser<'a> {
-    src: &'a [u8],
-    pos: usize,
-}
-
-impl<'a> Parser<'a> {
-    fn new(src: &'a [u8]) -> Self {
-        Self { src, pos: 0 }
-    }
-
-    fn skip_ws(&mut self) {
-        while let Some(&b) = self.src.get(self.pos) {
-            if matches!(b, b' ' | b'\t' | b'\n' | b'\r') {
-                self.pos += 1;
-            } else {
-                break;
-            }
-        }
-    }
-
-    fn peek(&self) -> Option<u8> {
-        self.src.get(self.pos).copied()
-    }
-
-    fn eat(&mut self, expected: &[u8]) -> bool {
-        if self.src[self.pos..].starts_with(expected) {
-            self.pos += expected.len();
-            true
-        } else {
-            false
-        }
-    }
-
-    fn parse_string(&mut self) -> Option<String> {
-        if self.peek()? != b'"' {
-            return None;
-        }
-        self.pos += 1;
-        let mut out = String::new();
-        while let Some(&b) = self.src.get(self.pos) {
-            self.pos += 1;
-            match b {
-                b'"' => return Some(out),
-                b'\\' => {
-                    let esc = *self.src.get(self.pos)?;
-                    self.pos += 1;
-                    match esc {
-                        b'"' => out.push('"'),
-                        b'\\' => out.push('\\'),
-                        b'/' => out.push('/'),
-                        b'b' => out.push('\u{0008}'),
-                        b'f' => out.push('\u{000C}'),
-                        b'n' => out.push('\n'),
-                        b'r' => out.push('\r'),
-                        b't' => out.push('\t'),
-                        b'u' => {
-                            let hex = self.src.get(self.pos..self.pos + 4)?;
-                            self.pos += 4;
-                            let code =
-                                u32::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?;
-                            if let Some(ch) = char::from_u32(code) {
-                                out.push(ch);
-                            }
-                        }
-                        _ => return None,
-                    }
-                }
-                c if c < 0x20 => return None,
-                c if c < 0x80 => out.push(c as char),
-                _ => {
-                    let start = self.pos - 1;
-                    while self.src.get(self.pos).is_some_and(|&x| (x & 0xC0) == 0x80) {
-                        self.pos += 1;
-                    }
-                    let slice = std::str::from_utf8(&self.src[start..self.pos]).ok()?;
-                    out.push_str(slice);
-                }
-            }
-        }
-        None
-    }
-
-    fn parse_number(&mut self) -> Option<String> {
-        let start = self.pos;
-        if self.peek() == Some(b'-') {
-            self.pos += 1;
-        }
-        let digits_start = self.pos;
-        while self.peek().is_some_and(|b| b.is_ascii_digit()) {
-            self.pos += 1;
-        }
-        if self.pos == digits_start {
-            return None;
-        }
-        if self.peek() == Some(b'.') {
-            self.pos += 1;
-            let frac_start = self.pos;
-            while self.peek().is_some_and(|b| b.is_ascii_digit()) {
-                self.pos += 1;
-            }
-            if self.pos == frac_start {
-                return None;
-            }
-        }
-        if matches!(self.peek(), Some(b'e' | b'E')) {
-            self.pos += 1;
-            if matches!(self.peek(), Some(b'+' | b'-')) {
-                self.pos += 1;
-            }
-            let exp_start = self.pos;
-            while self.peek().is_some_and(|b| b.is_ascii_digit()) {
-                self.pos += 1;
-            }
-            if self.pos == exp_start {
-                return None;
-            }
-        }
-        std::str::from_utf8(&self.src[start..self.pos])
-            .ok()
-            .map(str::to_owned)
-    }
-
-    fn parse_value(&mut self, depth: usize) -> Option<Json> {
-        if depth > MAX_JSON_DEPTH {
-            return None;
-        }
-        self.skip_ws();
-        match self.peek()? {
-            b'n' => self.eat(b"null").then_some(Json::Null),
-            b't' => self.eat(b"true").then_some(Json::Bool),
-            b'f' => self.eat(b"false").then_some(Json::Bool),
-            b'"' => {
-                self.parse_string()?;
-                Some(Json::Str)
-            }
-            b'-' | b'0'..=b'9' => self.parse_number().map(Json::Number),
-            b'[' => {
-                self.pos += 1;
-                let mut items = Vec::new();
-                self.skip_ws();
-                if self.peek() == Some(b']') {
-                    self.pos += 1;
-                    return Some(Json::Array(items));
-                }
-                loop {
-                    items.push(self.parse_value(depth + 1)?);
-                    self.skip_ws();
-                    match self.peek()? {
-                        b',' => self.pos += 1,
-                        b']' => {
-                            self.pos += 1;
-                            return Some(Json::Array(items));
-                        }
-                        _ => return None,
-                    }
-                }
-            }
-            b'{' => {
-                self.pos += 1;
-                let mut entries = Vec::new();
-                self.skip_ws();
-                if self.peek() == Some(b'}') {
-                    self.pos += 1;
-                    return Some(Json::Object(entries));
-                }
-                loop {
-                    self.skip_ws();
-                    let key = self.parse_string()?;
-                    self.skip_ws();
-                    if self.peek()? != b':' {
-                        return None;
-                    }
-                    self.pos += 1;
-                    let val = self.parse_value(depth + 1)?;
-                    entries.push((key, val));
-                    self.skip_ws();
-                    match self.peek()? {
-                        b',' => self.pos += 1,
-                        b'}' => {
-                            self.pos += 1;
-                            return Some(Json::Object(entries));
-                        }
-                        _ => return None,
-                    }
-                }
-            }
-            _ => None,
-        }
-    }
-}
-
-fn parse_json(src: &[u8]) -> Option<Json> {
-    let mut parser = Parser::new(src);
-    let value = parser.parse_value(0)?;
-    parser.skip_ws();
-    (parser.pos == src.len()).then_some(value)
-}
-
 fn write_atomic(tmp: &Path, dst: &Path, data: &[u8]) {
-    if let Ok(meta) = fs::symlink_metadata(tmp) {
-        if meta.file_type().is_symlink() {
-            return;
-        }
+    if let Ok(meta) = fs::symlink_metadata(tmp)
+        && meta.file_type().is_symlink()
+    {
+        return;
     }
 
     let result = OpenOptions::new()
@@ -315,8 +84,7 @@ fn format_prom(device_name: &str, smart_json: &[u8]) -> Option<String> {
         .get("nvme_error_information_log")
         .and_then(|log| log.get("table"))
         .and_then(|table| table.index(0))
-    {
-        if let (Some(status_type), Some(status_code), Some(queue_id)) = (
+        && let (Some(status_type), Some(status_code), Some(queue_id)) = (
             entry
                 .get("status_field")
                 .and_then(|sf| sf.get("status_code_type"))
@@ -326,11 +94,11 @@ fn format_prom(device_name: &str, smart_json: &[u8]) -> Option<String> {
                 .and_then(|sf| sf.get("status_code"))
                 .and_then(Json::as_u128),
             entry.get("submission_queue_id").and_then(Json::as_u128),
-        ) {
-            let code = status_type * 256 + status_code;
-            let _ = writeln!(out, "stella_nvme_last_error_code{label} {code}");
-            let _ = writeln!(out, "stella_nvme_last_error_queue{label} {queue_id}");
-        }
+        )
+    {
+        let code = status_type * 256 + status_code;
+        let _ = writeln!(out, "stella_nvme_last_error_code{label} {code}");
+        let _ = writeln!(out, "stella_nvme_last_error_queue{label} {queue_id}");
     }
 
     Some(out)

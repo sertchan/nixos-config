@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  rust,
   ...
 }: let
   inherit (lib.meta) getExe;
@@ -28,11 +29,11 @@
     config.system.build.nixos-rebuild
   ];
 
-  upgrade =
-    pkgs.runCommandLocal unit {
-      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-      meta.mainProgram = unit;
-
+  upgrade = rust.mkRustTool {
+    inherit pkgs;
+    name = unit;
+    src = ./upgrade.rs;
+    env = {
       SU_UNIT = unit;
       SU_STATE_DIR = stateDir;
       SU_REPOSITORY = cfg.repository;
@@ -46,10 +47,8 @@
       SU_ATTEMPTS = toString resolverAttempts;
       SU_RETRY_SECS = toString resolverRetrySeconds;
       SU_TOOL_PATH = toolPath;
-    } ''
-      mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 --check-cfg 'cfg(harness)' --check-cfg 'cfg(test)' -o "$out/bin/${unit}" ${./upgrade.rs}
-    '';
+    };
+  };
 in {
   options.modules.services.signedUpgrade = {
     enable = mkEnableOption "switching to the newest signed commit of the configuration repository";

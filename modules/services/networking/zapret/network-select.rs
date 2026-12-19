@@ -2,7 +2,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
-use std::os::unix::fs::{symlink, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
@@ -200,14 +200,14 @@ fn prepare_folder(
 
 fn main() {
     let state_dir = PathBuf::from(STATE_DIR);
-    if let (Ok(self_meta), Ok(dir_meta)) = (fs::metadata("/proc/self"), fs::metadata(&state_dir)) {
-        if self_meta.uid() != dir_meta.uid() {
-            eprintln!(
-                "zapret state belongs to uid {}, start this through its systemd unit",
-                dir_meta.uid()
-            );
-            process::exit(1);
-        }
+    if let (Ok(self_meta), Ok(dir_meta)) = (fs::metadata("/proc/self"), fs::metadata(&state_dir))
+        && self_meta.uid() != dir_meta.uid()
+    {
+        eprintln!(
+            "zapret state belongs to uid {}, start this through its systemd unit",
+            dir_meta.uid()
+        );
+        process::exit(1);
     }
 
     let lock_path = state_dir.join(".lock");

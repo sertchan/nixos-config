@@ -1,4 +1,7 @@
-{inputs}: let
+{
+  inputs,
+  rust,
+}: let
   inherit (inputs.nixpkgs.lib) nixosSystem;
 
   modulePath = ../modules;
@@ -36,7 +39,7 @@
   };
 in {
   arda-nirvana = nixosSystem {
-    specialArgs = {inherit inputs;};
+    specialArgs = {inherit inputs rust;};
     modules =
       core
       ++ services

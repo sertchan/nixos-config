@@ -1,6 +1,7 @@
 {
   lib,
   pkgs,
+  rust,
   ...
 }: let
   inherit (builtins) map path toString;
@@ -21,18 +22,16 @@
 
   wallpapers = map toString (listFilesRecursive wallpaperDirectory);
 
-  wallpaperDaemon =
-    pkgs.runCommandLocal "wallpaper-daemon" {
-      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-      meta.mainProgram = "wallpaper-daemon";
-
+  wallpaperDaemon = rust.mkRustTool {
+    inherit pkgs;
+    name = "wallpaper-daemon";
+    src = ./main.rs;
+    env = {
       AWWW = getExe pkgs.awww;
       AWWW_DAEMON = getExe' pkgs.awww "awww-daemon";
       WALLPAPERS = concatStringsSep "\n" wallpapers;
-    } ''
-      mkdir -p $out/bin
-      rustc -O -D warnings -C strip=symbols --edition 2021 -o $out/bin/wallpaper-daemon ${./main.rs}
-    '';
+    };
+  };
 in {
   assertions = [
     {

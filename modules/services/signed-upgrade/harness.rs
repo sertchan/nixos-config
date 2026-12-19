@@ -3,9 +3,9 @@
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
-use std::process::{self, Command};
+use std::process::{self, Command, ExitCode};
 use std::thread;
 use std::time::Duration;
 
@@ -71,22 +71,27 @@ fn run_shim(tool: &str, args: &[String]) -> ! {
     }
 }
 
-fn must_run(cmd: &mut Command, label: &str) -> String {
+fn must_run(cmd: &mut Command, label: &str) -> Result<String, String> {
     let out = cmd
         .output()
-        .unwrap_or_else(|err| panic!("{label} failed to spawn: {err}"));
+        .map_err(|err| format!("{label} failed to spawn: {err}"))?;
     if !out.status.success() {
-        panic!(
+        return Err(format!(
             "{label} failed ({}):\nstdout: {}\nstderr: {}",
             out.status,
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
-        );
+        ));
     }
-    String::from_utf8_lossy(&out.stdout).into_owned()
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-fn gen_key(gnupg_home: &Path, name: &str) -> String {
+fn path_str(path: &Path) -> Result<&str, String> {
+    path.to_str()
+        .ok_or_else(|| format!("non-utf8 path {}", path.display()))
+}
+
+fn gen_key(gnupg_home: &Path, name: &str) -> Result<String, String> {
     must_run(
         Command::new(GPG_BIN).env("GNUPGHOME", gnupg_home).args([
             "--batch",
@@ -100,7 +105,7 @@ fn gen_key(gnupg_home: &Path, name: &str) -> String {
             "never",
         ]),
         "gpg quick-gen-key",
-    );
+    )?;
     let list = must_run(
         Command::new(GPG_BIN).env("GNUPGHOME", gnupg_home).args([
             "--batch",
@@ -108,17 +113,16 @@ fn gen_key(gnupg_home: &Path, name: &str) -> String {
             "--list-secret-keys",
         ]),
         "gpg list-secret-keys",
-    );
+    )?;
     for line in list.lines() {
-        if line.starts_with("fpr:") {
-            if let Some(fpr) = line.split(':').nth(9) {
-                if !fpr.is_empty() {
-                    return fpr.to_owned();
-                }
-            }
+        if line.starts_with("fpr:")
+            && let Some(fpr) = line.split(':').nth(9)
+            && !fpr.is_empty()
+        {
+            return Ok(fpr.to_owned());
         }
     }
-    panic!("missing generated key fingerprint for {name}");
+    Err(format!("missing generated key fingerprint for {name}"))
 }
 
 struct Env {
@@ -135,19 +139,25 @@ struct Env {
 }
 
 impl Env {
-    fn commit(&self, msg: &str, signing_key: &str, gnupg_home: &Path, sign_flag: &str) -> String {
+    fn commit(
+        &self,
+        msg: &str,
+        signing_key: &str,
+        gnupg_home: &Path,
+        sign_flag: &str,
+    ) -> Result<String, String> {
         let mut file = OpenOptions::new()
             .create(true)
             .append(true)
             .open(self.work.join("file"))
-            .unwrap();
-        writeln!(file, "{msg}").unwrap();
+            .map_err(|err| format!("open work file: {err}"))?;
+        writeln!(file, "{msg}").map_err(|err| format!("write work file: {err}"))?;
         must_run(
             Command::new(GIT_BIN)
                 .current_dir(&self.work)
                 .args(["add", "file"]),
             "git add",
-        );
+        )?;
         must_run(
             Command::new(GIT_BIN)
                 .current_dir(&self.work)
@@ -164,28 +174,28 @@ impl Env {
                     msg,
                 ]),
             "git commit",
-        );
+        )?;
         must_run(
             Command::new(GIT_BIN).current_dir(&self.work).args([
                 "push",
                 "--quiet",
                 "--force",
-                self.origin.to_str().unwrap(),
+                path_str(&self.origin)?,
                 "HEAD:main",
             ]),
             "git push",
-        );
-        must_run(
+        )?;
+        Ok(must_run(
             Command::new(GIT_BIN)
                 .current_dir(&self.work)
                 .args(["rev-parse", "HEAD"]),
             "git rev-parse",
-        )
+        )?
         .trim()
-        .to_owned()
+        .to_owned())
     }
 
-    fn run_upgrade(&self) -> (bool, String) {
+    fn run_upgrade(&self) -> Result<(bool, String), String> {
         let out = Command::new(HARNESS_BIN)
             .env("HARNESS_TMP", &self.root)
             .env("HARNESS_STATE_DIR", &self.state)
@@ -205,10 +215,10 @@ impl Env {
             .env("HARNESS_RETRY_SECS", "0")
             .env("HARNESS_TOOL_PATH", &self.tool_path)
             .output()
-            .unwrap();
+            .map_err(|err| format!("run harness: {err}"))?;
         let mut combined = String::from_utf8_lossy(&out.stdout).into_owned();
         combined.push_str(&String::from_utf8_lossy(&out.stderr));
-        (out.status.success(), combined)
+        Ok((out.status.success(), combined))
     }
 
     fn deployed(&self) -> String {
@@ -226,29 +236,34 @@ impl Env {
         let _ = fs::remove_file(self.root.join("log"));
     }
 
-    fn assert_rollback(&self, desc: &str) {
+    fn assert_rollback(&self, desc: &str) -> Result<(), String> {
         let log = self.log();
         let expected_set = format!(
             "nix-env --profile /nix/var/nix/profiles/system --set {}",
             self.current.display()
         );
         if !log.contains(&expected_set) || !log.contains("switch-to-configuration switch") {
-            eprintln!("FAIL {desc}:\n{log}");
-            process::exit(1);
+            return Err(format!("FAIL {desc}:\n{log}"));
         }
         println!("PASS {desc}");
+        Ok(())
     }
 }
 
-fn expect_eq<T: PartialEq + std::fmt::Display>(want: T, got: T, desc: &str, details: &str) {
+fn expect_eq<T: PartialEq + std::fmt::Display>(
+    want: &T,
+    got: &T,
+    desc: &str,
+    details: &str,
+) -> Result<(), String> {
     if want != got {
-        eprintln!("FAIL {desc}: wanted {want}, got {got}\n{details}");
-        process::exit(1);
+        return Err(format!("FAIL {desc}: wanted {want}, got {got}\n{details}"));
     }
     println!("PASS {desc}");
+    Ok(())
 }
 
-fn run_suite() {
+fn run_suite() -> Result<(), String> {
     let tmp = env::var("TMPDIR").unwrap_or_else(|_| "/tmp".to_owned());
     let root = PathBuf::from(&tmp).join("harness");
     let fake = root.join("fake");
@@ -261,41 +276,44 @@ fn run_suite() {
     let work = root.join("work");
 
     for dir in [&fake, &state, &current_bin, &owner_home, &stranger_home] {
-        fs::create_dir_all(dir).unwrap();
+        fs::create_dir_all(dir).map_err(|err| format!("mkdir {}: {err}", dir.display()))?;
     }
-    fs::set_permissions(&owner_home, fs::Permissions::from_mode(0o700)).unwrap();
-    fs::set_permissions(&stranger_home, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&owner_home, fs::Permissions::from_mode(0o700))
+        .map_err(|err| format!("chmod owner: {err}"))?;
+    fs::set_permissions(&stranger_home, fs::Permissions::from_mode(0o700))
+        .map_err(|err| format!("chmod stranger: {err}"))?;
 
-    let self_exe = env::current_exe().unwrap();
+    let self_exe = env::current_exe().map_err(|err| format!("current_exe: {err}"))?;
     for tool in ["nixos-rebuild", "nix-env", "dig"] {
-        symlink(&self_exe, fake.join(tool)).unwrap();
+        symlink(&self_exe, fake.join(tool)).map_err(|err| format!("symlink {tool}: {err}"))?;
     }
-    symlink(&self_exe, current_bin.join("switch-to-configuration")).unwrap();
+    symlink(&self_exe, current_bin.join("switch-to-configuration"))
+        .map_err(|err| format!("symlink switch-to-configuration: {err}"))?;
 
-    let owner_fpr = gen_key(&owner_home, "owner");
-    let stranger_fpr = gen_key(&stranger_home, "stranger");
+    let owner_fpr = gen_key(&owner_home, "owner")?;
+    let stranger_fpr = gen_key(&stranger_home, "stranger")?;
     let exported = must_run(
         Command::new(GPG_BIN)
             .env("GNUPGHOME", &owner_home)
             .args(["--batch", "--armor", "--export", &owner_fpr]),
         "gpg export",
-    );
-    fs::write(root.join("owner.asc"), exported).unwrap();
+    )?;
+    fs::write(root.join("owner.asc"), exported).map_err(|err| format!("write owner.asc: {err}"))?;
 
     must_run(
-        Command::new(GIT_BIN).args(["init", "--quiet", "--bare", origin.to_str().unwrap()]),
+        Command::new(GIT_BIN).args(["init", "--quiet", "--bare", path_str(&origin)?]),
         "git init bare",
-    );
+    )?;
     must_run(
-        Command::new(GIT_BIN).args(["init", "--quiet", "-b", "main", work.to_str().unwrap()]),
+        Command::new(GIT_BIN).args(["init", "--quiet", "-b", "main", path_str(&work)?]),
         "git init work",
-    );
+    )?;
     must_run(
         Command::new(GIT_BIN)
             .current_dir(&work)
             .args(["config", "user.name", "owner"]),
         "git config name",
-    );
+    )?;
     must_run(
         Command::new(GIT_BIN).current_dir(&work).args([
             "config",
@@ -303,11 +321,11 @@ fn run_suite() {
             "owner@example.invalid",
         ]),
         "git config email",
-    );
+    )?;
 
     let tool_path = format!("{}:{BASE_TOOLS}", fake.display());
     let suite = Env {
-        root: root.clone(),
+        root,
         work,
         origin,
         state,
@@ -319,150 +337,151 @@ fn run_suite() {
         tool_path,
     };
 
-    let first = suite.commit("one", &suite.owner_fpr, &suite.owner_home, "-S");
-    let (ok, out) = suite.run_upgrade();
-    expect_eq(true, ok, "a head signed by the owner switches", &out);
+    let first = suite.commit("one", &suite.owner_fpr, &suite.owner_home, "-S")?;
+    let (ok, out) = suite.run_upgrade()?;
+    expect_eq(&true, &ok, "a head signed by the owner switches", &out)?;
     expect_eq(
         &first,
         &suite.deployed(),
         "the deployed commit is recorded",
         &out,
-    );
+    )?;
 
-    let (ok, out) = suite.run_upgrade();
+    let (ok, out) = suite.run_upgrade()?;
     expect_eq(
-        true,
-        ok,
+        &true,
+        &ok,
         "the same deployed head succeeds without switching again",
         &out,
-    );
+    )?;
     let switches = suite
         .log()
         .lines()
         .filter(|l| l.contains("nixos-rebuild switch"))
         .count();
     expect_eq(
-        1,
-        switches,
+        &1,
+        &switches,
         "the same deployed head skips nixos-rebuild switch",
         &out,
-    );
+    )?;
 
-    suite.commit("two", &suite.owner_fpr, &suite.owner_home, "--no-gpg-sign");
-    let (ok, out) = suite.run_upgrade();
-    expect_eq(false, ok, "an unsigned head is refused", &out);
+    suite.commit("two", &suite.owner_fpr, &suite.owner_home, "--no-gpg-sign")?;
+    let (ok, out) = suite.run_upgrade()?;
+    expect_eq(&false, &ok, "an unsigned head is refused", &out)?;
 
-    suite.commit("three", &suite.stranger_fpr, &suite.stranger_home, "-S");
-    let (ok, out) = suite.run_upgrade();
-    expect_eq(false, ok, "a head signed by another key is refused", &out);
+    suite.commit("three", &suite.stranger_fpr, &suite.stranger_home, "-S")?;
+    let (ok, out) = suite.run_upgrade()?;
+    expect_eq(&false, &ok, "a head signed by another key is refused", &out)?;
 
     must_run(
         Command::new(GIT_BIN)
             .current_dir(&suite.work)
             .args(["reset", "--quiet", "--hard", &first]),
         "git reset first",
-    );
-    let second = suite.commit("four", &suite.owner_fpr, &suite.owner_home, "-S");
-    let (ok, out) = suite.run_upgrade();
-    expect_eq(true, ok, "the next signed head switches", &out);
+    )?;
+    let second = suite.commit("four", &suite.owner_fpr, &suite.owner_home, "-S")?;
+    let (ok, out) = suite.run_upgrade()?;
+    expect_eq(&true, &ok, "the next signed head switches", &out)?;
 
     must_run(
         Command::new(GIT_BIN).current_dir(&suite.work).args([
             "push",
             "--quiet",
             "--force",
-            suite.origin.to_str().unwrap(),
+            path_str(&suite.origin)?,
             &format!("{first}:main"),
         ]),
         "git force-push downgrade",
-    );
-    let (ok, out) = suite.run_upgrade();
-    expect_eq(false, ok, "an older signed head is refused", &out);
+    )?;
+    let (ok, out) = suite.run_upgrade()?;
+    expect_eq(&false, &ok, "an older signed head is refused", &out)?;
 
     must_run(
         Command::new(GIT_BIN)
             .current_dir(&suite.work)
             .args(["reset", "--quiet", "--hard", &second]),
         "git reset second",
-    );
-    suite.commit("five", &suite.owner_fpr, &suite.owner_home, "-S");
-    fs::write(suite.root.join("fail"), b"").unwrap();
-    let (ok, out) = suite.run_upgrade();
-    expect_eq(false, ok, "a failed switch exits nonzero", &out);
+    )?;
+    suite.commit("five", &suite.owner_fpr, &suite.owner_home, "-S")?;
+    fs::write(suite.root.join("fail"), b"").map_err(|err| format!("write fail flag: {err}"))?;
+    let (ok, out) = suite.run_upgrade()?;
+    expect_eq(&false, &ok, "a failed switch exits nonzero", &out)?;
     expect_eq(
         &second,
         &suite.deployed(),
         "a failed switch keeps the deployed commit",
         &out,
-    );
-    suite.assert_rollback("a failed switch returns to the previous system");
-    fs::remove_file(suite.root.join("fail")).unwrap();
+    )?;
+    suite.assert_rollback("a failed switch returns to the previous system")?;
+    fs::remove_file(suite.root.join("fail")).map_err(|err| format!("rm fail flag: {err}"))?;
     suite.clear_log();
 
-    suite.commit("six", &suite.owner_fpr, &suite.owner_home, "-S");
-    fs::write(suite.root.join("hang"), b"").unwrap();
-    let (ok, out) = suite.run_upgrade();
+    suite.commit("six", &suite.owner_fpr, &suite.owner_home, "-S")?;
+    fs::write(suite.root.join("hang"), b"").map_err(|err| format!("write hang flag: {err}"))?;
+    let (ok, out) = suite.run_upgrade()?;
     expect_eq(
-        false,
-        ok,
+        &false,
+        &ok,
         "a switch that hangs is stopped and exits nonzero",
         &out,
-    );
+    )?;
     expect_eq(
         &second,
         &suite.deployed(),
         "a hung switch keeps the deployed commit",
         &out,
-    );
-    suite.assert_rollback("a hung switch returns to the previous system");
-    fs::remove_file(suite.root.join("hang")).unwrap();
+    )?;
+    suite.assert_rollback("a hung switch returns to the previous system")?;
+    fs::remove_file(suite.root.join("hang")).map_err(|err| format!("rm hang flag: {err}"))?;
     suite.clear_log();
 
-    fs::write(suite.root.join("nodns"), b"").unwrap();
-    let (ok, out) = suite.run_upgrade();
+    fs::write(suite.root.join("nodns"), b"").map_err(|err| format!("write nodns flag: {err}"))?;
+    let (ok, out) = suite.run_upgrade()?;
     expect_eq(
-        false,
-        ok,
+        &false,
+        &ok,
         "a switch that leaves the resolver dead exits nonzero",
         &out,
-    );
+    )?;
     expect_eq(
         &second,
         &suite.deployed(),
         "a dead resolver keeps the deployed commit",
         &out,
-    );
+    )?;
     let dig_count = suite
         .log()
         .lines()
         .filter(|l| l.starts_with("dig "))
         .count();
     expect_eq(
-        2,
-        dig_count,
+        &2,
+        &dig_count,
         "a dead resolver is probed the configured number of times",
         &out,
-    );
-    suite.assert_rollback("a dead resolver returns to the previous system");
-    fs::remove_file(suite.root.join("nodns")).unwrap();
+    )?;
+    suite.assert_rollback("a dead resolver returns to the previous system")?;
+    fs::remove_file(suite.root.join("nodns")).map_err(|err| format!("rm nodns flag: {err}"))?;
     suite.clear_log();
 
-    let (ok, out) = suite.run_upgrade();
+    let (ok, out) = suite.run_upgrade()?;
     expect_eq(
-        true,
-        ok,
+        &true,
+        &ok,
         "the same head switches once the resolver answers",
         &out,
-    );
+    )?;
     let dig_count = suite
         .log()
         .lines()
         .filter(|l| l.starts_with("dig "))
         .count();
-    expect_eq(1, dig_count, "a live resolver is probed once", &out);
+    expect_eq(&1, &dig_count, "a live resolver is probed once", &out)?;
+    Ok(())
 }
 
-fn main() {
+fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
     let invoked = Path::new(&args[0])
         .file_name()
@@ -474,5 +493,11 @@ fn main() {
     ) {
         run_shim(invoked, &args[1..]);
     }
-    run_suite();
+    match run_suite() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("{err}");
+            ExitCode::FAILURE
+        }
+    }
 }

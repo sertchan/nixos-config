@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  rust,
   ...
 }: let
   inherit (lib.attrsets) mapAttrs;
@@ -17,19 +18,18 @@
       })
     cfg.users);
 
-  printLink =
-    pkgs.runCommandLocal "reality-link" {
-      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-      meta.mainProgram = "reality-link";
-
+  printLink = rust.mkRustTool {
+    inherit pkgs;
+    name = "reality-link";
+    src = ./reality-link.rs;
+    useJson = true;
+    env = {
       NFT_BIN = getExe pkgs.nftables;
       QRENCODE_BIN = getExe pkgs.qrencode;
       REALITY_SECRET_DIR = shared.secretDir;
       REALITY_PROFILES = "${profiles}";
-    } ''
-      mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 --check-cfg 'cfg(harness)' --check-cfg 'cfg(test)' -o "$out/bin/reality-link" ${./reality-link.rs}
-    '';
+    };
+  };
 in
   mkIf cfg.enable {
     environment.systemPackages = [printLink];

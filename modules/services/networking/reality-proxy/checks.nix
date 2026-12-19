@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  rust,
   utils,
   ...
 }: let
@@ -15,14 +16,13 @@
   shared = import ./shared.nix {inherit config lib;};
 
   json = pkgs.formats.json {};
-  renderBin =
-    pkgs.runCommandLocal "reality-link-render" {
-      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-      meta.mainProgram = "reality-link-render";
-    } ''
-      mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 --cfg harness --check-cfg 'cfg(harness)' --check-cfg 'cfg(test)' -o "$out/bin/reality-link-render" ${./reality-link.rs}
-    '';
+  renderBin = rust.mkRustTool {
+    inherit pkgs;
+    name = "reality-link-render";
+    src = ./reality-link.rs;
+    useJson = true;
+    extraFlags = ["--cfg" "harness"];
+  };
 
   testSecrets = "secrets";
   testClients =

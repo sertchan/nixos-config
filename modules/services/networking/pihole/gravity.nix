@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  rust,
   ...
 }: let
   inherit (lib.lists) optionals;
@@ -21,33 +22,32 @@
   localBind.BindReadOnlyPaths = mkIf hasLocalLists ["${local.directory}:${localMount}"];
   declaredLists = pkgs.writeText "pihole-lists" (concatLines (map (list: list.url) ftl.lists));
 
-  mkRustTool = name: src: extraEnv:
-    pkgs.runCommandLocal name (
-      {
-        nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-        meta.mainProgram = name;
-      }
-      // extraEnv
-    ) ''
-      mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/${name}" ${src}
-    '';
-
-  refreshLists = mkRustTool "pihole-gravity-refresh" ./gravity.rs {
-    PIHOLE_BIN = getExe' ftl.piholePackage "pihole";
-    SYSTEMCTL_BIN = getExe' pkgs.systemd "systemctl";
-    KILL_BIN = getExe' pkgs.procps "kill";
-    FTL_UNIT = ftlUnit;
+  refreshLists = rust.mkRustTool {
+    inherit pkgs;
+    name = "pihole-gravity-refresh";
+    src = ./gravity.rs;
+    env = {
+      PIHOLE_BIN = getExe' ftl.piholePackage "pihole";
+      SYSTEMCTL_BIN = getExe' pkgs.systemd "systemctl";
+      KILL_BIN = getExe' pkgs.procps "kill";
+      FTL_UNIT = ftlUnit;
+    };
   };
 
-  reconcileLists = mkRustTool "pihole-lists" ./lists.rs {
-    PIHOLE_BIN = getExe' ftl.piholePackage "pihole";
-    SYSTEMCTL_BIN = getExe' pkgs.systemd "systemctl";
-    KILL_BIN = getExe' pkgs.procps "kill";
-    PIHOLE_ADDR = "127.0.0.1:${toString cfg.webPort}";
-    PIHOLE_CLI_PW = "${ftl.configDirectory}/cli_pw";
-    PIHOLE_DECLARED_LISTS = "${declaredLists}";
-    FTL_UNIT = ftlUnit;
+  reconcileLists = rust.mkRustTool {
+    inherit pkgs;
+    name = "pihole-lists";
+    src = ./lists.rs;
+    useJson = true;
+    env = {
+      PIHOLE_BIN = getExe' ftl.piholePackage "pihole";
+      SYSTEMCTL_BIN = getExe' pkgs.systemd "systemctl";
+      KILL_BIN = getExe' pkgs.procps "kill";
+      PIHOLE_ADDR = "127.0.0.1:${toString cfg.webPort}";
+      PIHOLE_CLI_PW = "${ftl.configDirectory}/cli_pw";
+      PIHOLE_DECLARED_LISTS = "${declaredLists}";
+      FTL_UNIT = ftlUnit;
+    };
   };
 
   sandbox =

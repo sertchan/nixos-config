@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  rust,
   utils,
   ...
 }: let
@@ -16,11 +17,11 @@
   tc = getExe' pkgs.iproute2 "tc";
   frameBytes = 1514;
 
-  apply =
-    pkgs.runCommandLocal "traffic-shaping-apply" {
-      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-      meta.mainProgram = "traffic-shaping-apply";
-
+  apply = rust.mkRustTool {
+    inherit pkgs;
+    name = "traffic-shaping-apply";
+    src = ./traffic-shaping.rs;
+    env = {
       TC_BIN = tc;
       TS_INTERFACE = cfg.interface;
       TS_UPLOAD_KBIT = toString cfg.uploadKbit;
@@ -32,10 +33,8 @@
       TS_FRAME_BYTES = toString frameBytes;
       TS_LATENCY_MS = toString cfg.latencyMs;
       TS_FLOW_LIMIT = toString cfg.flowLimit;
-    } ''
-      mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/traffic-shaping-apply" ${./traffic-shaping.rs}
-    '';
+    };
+  };
 in {
   imports = map (option: mkRenamedOptionModule ["modules" "services" "uploadShaper" option] ["modules" "services" "trafficShaping" option]) [
     "enable"

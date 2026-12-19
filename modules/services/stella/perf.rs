@@ -35,13 +35,10 @@ fn engine_metric_name(class: &str) -> Option<&'static str> {
 
 fn discover_events(root: &Path) -> Vec<String> {
     let mut events = Vec::new();
-    let devices = match fs::read_dir(root) {
-        Ok(entries) => entries,
-        Err(_) => {
-            events.push("instructions".to_owned());
-            events.push("cycles".to_owned());
-            return events;
-        }
+    let Ok(devices) = fs::read_dir(root) else {
+        events.push("instructions".to_owned());
+        events.push("cycles".to_owned());
+        return events;
     };
 
     let mut device_names: Vec<String> = devices
@@ -52,9 +49,8 @@ fn discover_events(root: &Path) -> Vec<String> {
 
     for device in device_names {
         let events_dir = root.join(&device).join("events");
-        let entries = match fs::read_dir(&events_dir) {
-            Ok(entries) => entries,
-            Err(_) => continue,
+        let Ok(entries) = fs::read_dir(&events_dir) else {
+            continue;
         };
         let mut names: Vec<String> = entries
             .flatten()
@@ -73,10 +69,10 @@ fn discover_events(root: &Path) -> Vec<String> {
 }
 
 fn write_atomic(tmp: &Path, dst: &Path, data: &[u8]) {
-    if let Ok(meta) = fs::symlink_metadata(tmp) {
-        if meta.file_type().is_symlink() {
-            return;
-        }
+    if let Ok(meta) = fs::symlink_metadata(tmp)
+        && meta.file_type().is_symlink()
+    {
+        return;
     }
 
     let result = OpenOptions::new()
@@ -171,11 +167,7 @@ impl PerfState {
         self.seen_rd = false;
         self.seen_wr = false;
 
-        if wrote {
-            Some(out)
-        } else {
-            None
-        }
+        if wrote { Some(out) } else { None }
     }
 
     fn feed_line(&mut self, line: &str) -> Option<String> {
@@ -226,21 +218,19 @@ impl PerfState {
 
 fn main() {
     let events = discover_events(Path::new(EVENTS_ROOT)).join(",");
-    let mut child = match Command::new(PERF_BIN)
+    let Ok(mut child) = Command::new(PERF_BIN)
         .args([
             "stat", "-a", "-x,", "-I", "5000", "-e", &events, "--", SLEEP_BIN, "infinity",
         ])
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-    {
-        Ok(child) => child,
-        Err(_) => std::process::exit(1),
+    else {
+        std::process::exit(1);
     };
 
-    let stderr = match child.stderr.take() {
-        Some(stderr) => stderr,
-        None => std::process::exit(1),
+    let Some(stderr) = child.stderr.take() else {
+        std::process::exit(1);
     };
 
     let tmp = Path::new(PROM_TMP);
@@ -265,21 +255,31 @@ mod tests {
     #[test]
     fn perf_state_computes_gpu_memory_and_accumulates_cpu_totals() {
         let mut state = PerfState::new();
-        assert!(state
-            .feed_line("     5.000000000,2500000000,ns,i915/rcs0-busy/")
-            .is_none());
-        assert!(state
-            .feed_line("     5.000000000,6000000000,ns,i915/vcs0-busy/")
-            .is_none());
-        assert!(state
-            .feed_line("     5.000000000,50.0,MiB,uncore_imc_free_running/data_read/")
-            .is_none());
-        assert!(state
-            .feed_line("     5.000000000,25.0,MiB,uncore_imc_free_running/data_write/")
-            .is_none());
-        assert!(state
-            .feed_line("     5.000000000,1000,,instructions")
-            .is_none());
+        assert!(
+            state
+                .feed_line("     5.000000000,2500000000,ns,i915/rcs0-busy/")
+                .is_none()
+        );
+        assert!(
+            state
+                .feed_line("     5.000000000,6000000000,ns,i915/vcs0-busy/")
+                .is_none()
+        );
+        assert!(
+            state
+                .feed_line("     5.000000000,50.0,MiB,uncore_imc_free_running/data_read/")
+                .is_none()
+        );
+        assert!(
+            state
+                .feed_line("     5.000000000,25.0,MiB,uncore_imc_free_running/data_write/")
+                .is_none()
+        );
+        assert!(
+            state
+                .feed_line("     5.000000000,1000,,instructions")
+                .is_none()
+        );
         assert!(state.feed_line("     5.000000000,2000,,cycles").is_none());
 
         let first = state
@@ -305,9 +305,11 @@ mod tests {
     #[test]
     fn perf_state_ignores_not_counted_lines() {
         let mut state = PerfState::new();
-        assert!(state
-            .feed_line("     5.000000000,<not counted>,,instructions")
-            .is_none());
+        assert!(
+            state
+                .feed_line("     5.000000000,<not counted>,,instructions")
+                .is_none()
+        );
         assert!(state.feed_line("# comment or header").is_none());
     }
 }

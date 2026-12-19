@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  rust,
   ...
 }: let
   inherit (lib.meta) getExe getExe';
@@ -54,34 +55,42 @@
     SystemCallFilter = ["@system-service" "~@privileged @resources"];
   };
 
-  mkRustTool = name: src: extraEnv:
-    pkgs.runCommandLocal name (
-      {
-        nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-        meta.mainProgram = name;
-      }
-      // extraEnv
-    ) ''
-      mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/${name}" ${src}
-    '';
-
-  raplExporter = mkRustTool "hostmetrics-rapl" ./rapl.rs {};
-
-  perfExporter = mkRustTool "stella-metrics-perf" ./perf.rs {
-    PERF_BIN = getExe pkgs.perf;
-    SLEEP_BIN = getExe' pkgs.coreutils "sleep";
+  raplExporter = rust.mkRustTool {
+    inherit pkgs;
+    name = "hostmetrics-rapl";
+    src = ./rapl.rs;
   };
 
-  cpuExporter = mkRustTool "hostmetrics-cpu" ./turbostat.rs {
-    STDBUF_BIN = getExe' pkgs.coreutils "stdbuf";
-    TURBOSTAT_BIN = getExe config.boot.kernelPackages.turbostat;
+  perfExporter = rust.mkRustTool {
+    inherit pkgs;
+    name = "stella-metrics-perf";
+    src = ./perf.rs;
+    env = {
+      PERF_BIN = getExe pkgs.perf;
+      SLEEP_BIN = getExe' pkgs.coreutils "sleep";
+    };
   };
 
-  nvmeExporter = mkRustTool "hostmetrics-nvme" ./nvme.rs {
-    SMARTCTL_BIN = getExe' pkgs.smartmontools "smartctl";
-    HOSTMETRICS_DIR = hostmetricsDir;
-    METRICS_DIR = metricsDir;
+  cpuExporter = rust.mkRustTool {
+    inherit pkgs;
+    name = "hostmetrics-cpu";
+    src = ./turbostat.rs;
+    env = {
+      STDBUF_BIN = getExe' pkgs.coreutils "stdbuf";
+      TURBOSTAT_BIN = getExe config.boot.kernelPackages.turbostat;
+    };
+  };
+
+  nvmeExporter = rust.mkRustTool {
+    inherit pkgs;
+    name = "hostmetrics-nvme";
+    src = ./nvme.rs;
+    useJson = true;
+    env = {
+      SMARTCTL_BIN = getExe' pkgs.smartmontools "smartctl";
+      HOSTMETRICS_DIR = hostmetricsDir;
+      METRICS_DIR = metricsDir;
+    };
   };
 in {
   imports = [

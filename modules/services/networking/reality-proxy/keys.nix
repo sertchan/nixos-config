@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  rust,
   ...
 }: let
   inherit (builtins) attrNames;
@@ -12,18 +13,16 @@
   cfg = config.modules.services.realityProxy;
   shared = import ./shared.nix {inherit config lib;};
 
-  createSecrets =
-    pkgs.runCommandLocal "sing-box-reality-keys" {
-      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-      meta.mainProgram = "sing-box-reality-keys";
-
+  createSecrets = rust.mkRustTool {
+    inherit pkgs;
+    name = "sing-box-reality-keys";
+    src = ./keys.rs;
+    env = {
       SING_BOX_BIN = getExe pkgs.sing-box;
       REALITY_SECRET_DIR = shared.secretDir;
       REALITY_CLIENTS = concatLines (attrNames cfg.users);
-    } ''
-      mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/sing-box-reality-keys" ${./keys.rs}
-    '';
+    };
+  };
 in
   mkIf cfg.enable {
     systemd.services.sing-box-reality-keys = {

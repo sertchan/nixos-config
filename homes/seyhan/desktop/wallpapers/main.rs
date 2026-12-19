@@ -44,27 +44,25 @@ fn daemon_ready() -> bool {
 }
 
 fn start_daemon(daemon: &mut Option<Child>) {
-    if let Some(child) = daemon.as_mut() {
-        if matches!(child.try_wait(), Ok(Some(_)) | Err(_)) {
-            *daemon = None;
-        }
+    if let Some(child) = daemon.as_mut()
+        && matches!(child.try_wait(), Ok(Some(_)) | Err(_))
+    {
+        *daemon = None;
     }
 
     if daemon_ready() {
         return;
     }
 
-    match Command::new(AWWW_DAEMON)
+    let Ok(child) = Command::new(AWWW_DAEMON)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-    {
-        Ok(child) => *daemon = Some(child),
-        Err(_) => {
-            eprintln!("awww-daemon failed to start");
-            return;
-        }
-    }
+    else {
+        eprintln!("awww-daemon failed to start");
+        return;
+    };
+    *daemon = Some(child);
 
     for _ in 0..DAEMON_POLL_LIMIT {
         if daemon_ready() {

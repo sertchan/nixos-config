@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use nixos_json::{Json, encode_string as encode_json_string, parse as parse_json};
 use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::fs;
@@ -44,268 +45,6 @@ const FTL_UNIT: &str = match option_env!("FTL_UNIT") {
     Some(v) => v,
     None => "pihole-ftl.service",
 };
-
-const MAX_JSON_DEPTH: usize = 64;
-
-enum Json {
-    Null,
-    Bool,
-    Number,
-    Str(String),
-    Array(Vec<Json>),
-    Object(Vec<(String, Json)>),
-}
-
-impl Json {
-    fn get(&self, key: &str) -> Option<&Json> {
-        match self {
-            Json::Object(entries) => entries.iter().find(|(k, _)| k == key).map(|(_, v)| v),
-            _ => None,
-        }
-    }
-
-    fn as_str(&self) -> Option<&str> {
-        match self {
-            Json::Str(s) => Some(s.as_str()),
-            _ => None,
-        }
-    }
-
-    fn as_array(&self) -> Option<&[Json]> {
-        match self {
-            Json::Array(items) => Some(items.as_slice()),
-            _ => None,
-        }
-    }
-}
-
-struct Parser<'a> {
-    src: &'a [u8],
-    pos: usize,
-}
-
-impl<'a> Parser<'a> {
-    fn new(src: &'a [u8]) -> Self {
-        Self { src, pos: 0 }
-    }
-
-    fn skip_ws(&mut self) {
-        while let Some(&b) = self.src.get(self.pos) {
-            if matches!(b, b' ' | b'\t' | b'\n' | b'\r') {
-                self.pos += 1;
-            } else {
-                break;
-            }
-        }
-    }
-
-    fn peek(&self) -> Option<u8> {
-        self.src.get(self.pos).copied()
-    }
-
-    fn eat(&mut self, expected: &[u8]) -> bool {
-        if self.src[self.pos..].starts_with(expected) {
-            self.pos += expected.len();
-            true
-        } else {
-            false
-        }
-    }
-
-    fn parse_hex4(&mut self) -> Option<u16> {
-        let hex = self.src.get(self.pos..self.pos + 4)?;
-        self.pos += 4;
-        u16::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()
-    }
-
-    fn parse_string(&mut self) -> Option<String> {
-        if self.peek()? != b'"' {
-            return None;
-        }
-        self.pos += 1;
-        let mut out = String::new();
-        while let Some(&b) = self.src.get(self.pos) {
-            self.pos += 1;
-            match b {
-                b'"' => return Some(out),
-                b'\\' => {
-                    let esc = *self.src.get(self.pos)?;
-                    self.pos += 1;
-                    match esc {
-                        b'"' => out.push('"'),
-                        b'\\' => out.push('\\'),
-                        b'/' => out.push('/'),
-                        b'b' => out.push('\u{0008}'),
-                        b'f' => out.push('\u{000C}'),
-                        b'n' => out.push('\n'),
-                        b'r' => out.push('\r'),
-                        b't' => out.push('\t'),
-                        b'u' => {
-                            let unit = self.parse_hex4()?;
-                            if (0xD800..=0xDBFF).contains(&unit) {
-                                if !self.eat(b"\\u") {
-                                    return None;
-                                }
-                                let low = self.parse_hex4()?;
-                                if !(0xDC00..=0xDFFF).contains(&low) {
-                                    return None;
-                                }
-                                let cp = 0x10000
-                                    + (((unit as u32 - 0xD800) << 10) | (low as u32 - 0xDC00));
-                                out.push(char::from_u32(cp)?);
-                            } else {
-                                out.push(char::from_u32(unit as u32)?);
-                            }
-                        }
-                        _ => return None,
-                    }
-                }
-                c if c < 0x20 => return None,
-                c if c < 0x80 => out.push(c as char),
-                _ => {
-                    let start = self.pos - 1;
-                    while self.src.get(self.pos).is_some_and(|&x| (x & 0xC0) == 0x80) {
-                        self.pos += 1;
-                    }
-                    let slice = std::str::from_utf8(&self.src[start..self.pos]).ok()?;
-                    out.push_str(slice);
-                }
-            }
-        }
-        None
-    }
-
-    fn skip_number(&mut self) -> Option<()> {
-        if self.peek() == Some(b'-') {
-            self.pos += 1;
-        }
-        let digits_start = self.pos;
-        while self.peek().is_some_and(|b| b.is_ascii_digit()) {
-            self.pos += 1;
-        }
-        if self.pos == digits_start {
-            return None;
-        }
-        if self.peek() == Some(b'.') {
-            self.pos += 1;
-            let frac_start = self.pos;
-            while self.peek().is_some_and(|b| b.is_ascii_digit()) {
-                self.pos += 1;
-            }
-            if self.pos == frac_start {
-                return None;
-            }
-        }
-        if matches!(self.peek(), Some(b'e' | b'E')) {
-            self.pos += 1;
-            if matches!(self.peek(), Some(b'+' | b'-')) {
-                self.pos += 1;
-            }
-            let exp_start = self.pos;
-            while self.peek().is_some_and(|b| b.is_ascii_digit()) {
-                self.pos += 1;
-            }
-            if self.pos == exp_start {
-                return None;
-            }
-        }
-        Some(())
-    }
-
-    fn parse_value(&mut self, depth: usize) -> Option<Json> {
-        if depth > MAX_JSON_DEPTH {
-            return None;
-        }
-        self.skip_ws();
-        match self.peek()? {
-            b'n' => self.eat(b"null").then_some(Json::Null),
-            b't' => self.eat(b"true").then_some(Json::Bool),
-            b'f' => self.eat(b"false").then_some(Json::Bool),
-            b'"' => self.parse_string().map(Json::Str),
-            b'-' | b'0'..=b'9' => self.skip_number().map(|()| Json::Number),
-            b'[' => {
-                self.pos += 1;
-                let mut items = Vec::new();
-                self.skip_ws();
-                if self.peek() == Some(b']') {
-                    self.pos += 1;
-                    return Some(Json::Array(items));
-                }
-                loop {
-                    items.push(self.parse_value(depth + 1)?);
-                    self.skip_ws();
-                    match self.peek()? {
-                        b',' => self.pos += 1,
-                        b']' => {
-                            self.pos += 1;
-                            return Some(Json::Array(items));
-                        }
-                        _ => return None,
-                    }
-                }
-            }
-            b'{' => {
-                self.pos += 1;
-                let mut entries = Vec::new();
-                self.skip_ws();
-                if self.peek() == Some(b'}') {
-                    self.pos += 1;
-                    return Some(Json::Object(entries));
-                }
-                loop {
-                    self.skip_ws();
-                    let key = self.parse_string()?;
-                    self.skip_ws();
-                    if self.peek()? != b':' {
-                        return None;
-                    }
-                    self.pos += 1;
-                    let val = self.parse_value(depth + 1)?;
-                    entries.push((key, val));
-                    self.skip_ws();
-                    match self.peek()? {
-                        b',' => self.pos += 1,
-                        b'}' => {
-                            self.pos += 1;
-                            return Some(Json::Object(entries));
-                        }
-                        _ => return None,
-                    }
-                }
-            }
-            _ => None,
-        }
-    }
-}
-
-fn parse_json(src: &[u8]) -> Option<Json> {
-    let mut parser = Parser::new(src);
-    let value = parser.parse_value(0)?;
-    parser.skip_ws();
-    (parser.pos == src.len()).then_some(value)
-}
-
-fn encode_json_string(input: &str) -> String {
-    let mut out = String::with_capacity(input.len() + 2);
-    out.push('"');
-    for ch in input.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{0008}' => out.push_str("\\b"),
-            '\u{000C}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
 
 fn url_encode(input: &str) -> String {
     let mut out = String::with_capacity(input.len() * 2);
@@ -487,10 +226,10 @@ fn extract_list_addresses(body: &[u8]) -> Option<Vec<String>> {
     let lists = root.get("lists")?.as_array()?;
     let mut out = Vec::with_capacity(lists.len());
     for entry in lists {
-        if let Some(addr) = entry.get("address").and_then(Json::as_str) {
-            if !addr.is_empty() {
-                out.push(addr.to_owned());
-            }
+        if let Some(addr) = entry.get("address").and_then(Json::as_str)
+            && !addr.is_empty()
+        {
+            out.push(addr.to_owned());
         }
     }
     Some(out)
@@ -600,12 +339,11 @@ fn reconcile() -> std::io::Result<()> {
         if let Ok(pid) = String::from_utf8_lossy(&pid_out.stdout)
             .trim()
             .parse::<u32>()
+            && pid > 0
         {
-            if pid > 0 {
-                let _ = Command::new(KILL_BIN)
-                    .args(["-s", "SIGRTMIN", &pid.to_string()])
-                    .status();
-            }
+            let _ = Command::new(KILL_BIN)
+                .args(["-s", "SIGRTMIN", &pid.to_string()])
+                .status();
         }
     }
 

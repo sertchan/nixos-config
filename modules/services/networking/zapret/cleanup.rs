@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
-use std::os::unix::fs::{symlink, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -78,8 +78,8 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> Option<i64> {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
     let yoe = y.rem_euclid(400);
-    let m = month as i64;
-    let d = day as i64;
+    let m = i64::from(month);
+    let d = i64::from(day);
     let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     Some(era * 146_097 + doe - 719_468)
@@ -187,10 +187,10 @@ fn ensure_private_file(path: &Path) {
 fn chmod_private_files(folder: &Path) {
     if let Ok(entries) = fs::read_dir(folder) {
         for entry in entries.flatten() {
-            if let Ok(ft) = entry.file_type() {
-                if ft.is_file() {
-                    let _ = fs::set_permissions(entry.path(), fs::Permissions::from_mode(0o600));
-                }
+            if let Ok(ft) = entry.file_type()
+                && ft.is_file()
+            {
+                let _ = fs::set_permissions(entry.path(), fs::Permissions::from_mode(0o600));
             }
         }
     }
@@ -208,10 +208,10 @@ fn run_cleanup(cfg: &Config, now: i64) -> std::io::Result<()> {
 
     if let Ok(entries) = fs::read_dir(&cfg.activity_dir) {
         for entry in entries.flatten() {
-            if let Ok(ft) = entry.file_type() {
-                if ft.is_symlink() {
-                    let _ = fs::remove_file(entry.path());
-                }
+            if let Ok(ft) = entry.file_type()
+                && ft.is_symlink()
+            {
+                let _ = fs::remove_file(entry.path());
             }
         }
     }
@@ -374,14 +374,14 @@ fn run_cleanup(cfg: &Config, now: i64) -> std::io::Result<()> {
 
 fn main() {
     let state_dir = PathBuf::from(STATE_DIR);
-    if let (Ok(self_meta), Ok(dir_meta)) = (fs::metadata("/proc/self"), fs::metadata(&state_dir)) {
-        if self_meta.uid() != dir_meta.uid() {
-            eprintln!(
-                "zapret state belongs to uid {}, start this through its systemd unit",
-                dir_meta.uid()
-            );
-            process::exit(1);
-        }
+    if let (Ok(self_meta), Ok(dir_meta)) = (fs::metadata("/proc/self"), fs::metadata(&state_dir))
+        && self_meta.uid() != dir_meta.uid()
+    {
+        eprintln!(
+            "zapret state belongs to uid {}, start this through its systemd unit",
+            dir_meta.uid()
+        );
+        process::exit(1);
     }
 
     let lock_path = state_dir.join(".lock");

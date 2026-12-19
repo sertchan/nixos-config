@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  rust,
   ...
 }: let
   inherit (lib.meta) getExe getExe';
@@ -22,18 +23,16 @@
   unboundConfig = "/etc/unbound/unbound.conf";
   cacheDump = "${unbound.stateDir}/cache.dump";
 
-  cacheTool =
-    pkgs.runCommandLocal "unbound-cache" {
-      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-      meta.mainProgram = "unbound-cache";
-
+  cacheTool = rust.mkRustTool {
+    inherit pkgs;
+    name = "unbound-cache";
+    src = ./cache.rs;
+    env = {
       UNBOUND_CONTROL_BIN = getExe' unbound.package "unbound-control";
       UNBOUND_CONFIG = unboundConfig;
       UNBOUND_CACHE_DUMP = cacheDump;
-    } ''
-      mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/unbound-cache" ${./cache.rs}
-    '';
+    };
+  };
 in {
   config = mkIf cfg.enable {
     services.unbound = {

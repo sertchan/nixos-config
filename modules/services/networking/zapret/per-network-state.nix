@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  rust,
   ...
 }: let
   inherit (lib.meta) getExe getExe';
@@ -12,11 +13,11 @@
   shared = import ./shared.nix {inherit config lib;};
   networkUnit = "zapret-network.service";
 
-  selectFolder =
-    pkgs.runCommandLocal "zapret-network-select" {
-      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-      meta.mainProgram = "zapret-network-select";
-
+  selectFolder = rust.mkRustTool {
+    inherit pkgs;
+    name = "zapret-network-select";
+    src = ./network-select.rs;
+    env = {
       IP_BIN = getExe' pkgs.iproute2 "ip";
       NMCLI_BIN = getExe' pkgs.networkmanager "nmcli";
       ZAPRET_STATE_DIR = shared.stateDir;
@@ -26,22 +27,18 @@
       ZAPRET_ADDED_INDEX = shared.addedIndex;
       ZAPRET_NAME_FILE = shared.nameFile;
       ZAPRET_HOSTLISTS = concatLines shared.hostlistNames;
-    } ''
-      mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/zapret-network-select" ${./network-select.rs}
-    '';
+    };
+  };
 
-  followNetworkChange =
-    pkgs.runCommandLocal "zapret-network-dispatcher" {
-      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-      meta.mainProgram = "zapret-network-dispatcher";
-
+  followNetworkChange = rust.mkRustTool {
+    inherit pkgs;
+    name = "zapret-network-dispatcher";
+    src = ./network-dispatcher.rs;
+    env = {
       SYSTEMCTL_BIN = getExe' pkgs.systemd "systemctl";
       ZAPRET_CURRENT_DIR = shared.currentDir;
-    } ''
-      mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/zapret-network-dispatcher" ${./network-dispatcher.rs}
-    '';
+    };
+  };
 in
   mkIf cfg.enable {
     networking.networkmanager.dispatcherScripts = [

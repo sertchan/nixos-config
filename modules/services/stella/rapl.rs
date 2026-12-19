@@ -57,9 +57,8 @@ fn is_safe_label(value: &str) -> bool {
 }
 
 fn discover_zones() -> Vec<Zone> {
-    let entries = match fs::read_dir(POWERCAP_DIR) {
-        Ok(entries) => entries,
-        Err(_) => return Vec::new(),
+    let Ok(entries) = fs::read_dir(POWERCAP_DIR) else {
+        return Vec::new();
     };
 
     let mut zones = Vec::new();
@@ -76,9 +75,8 @@ fn discover_zones() -> Vec<Zone> {
 
         let zone_dir = entry.path();
         let energy_path = zone_dir.join("energy_uj");
-        let name = match read_trimmed(&zone_dir.join("name")) {
-            Some(name) => name,
-            None => continue,
+        let Some(name) = read_trimmed(&zone_dir.join("name")) else {
+            continue;
         };
         if read_u64(&energy_path).is_none() {
             continue;
@@ -103,10 +101,10 @@ fn discover_zones() -> Vec<Zone> {
 }
 
 fn write_atomic(tmp: &Path, dst: &Path, data: &[u8]) {
-    if let Ok(meta) = fs::symlink_metadata(tmp) {
-        if meta.file_type().is_symlink() {
-            return;
-        }
+    if let Ok(meta) = fs::symlink_metadata(tmp)
+        && meta.file_type().is_symlink()
+    {
+        return;
     }
 
     let result = OpenOptions::new()
@@ -179,7 +177,7 @@ fn main() {
             let mut wrote_raw = false;
             for idx in raw_indices.into_iter().flatten() {
                 if let (Some(uj), Some(max_uj)) = (values[idx], zones[idx].max_uj) {
-                    let _ = write!(raw_buf, " {} {}", uj, max_uj);
+                    let _ = write!(raw_buf, " {uj} {max_uj}");
                     wrote_raw = true;
                 }
             }

@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  rust,
   ...
 }: let
   inherit (lib.meta) getExe getExe';
@@ -11,11 +12,11 @@
   cfg = config.modules.services.zapret;
   shared = import ./shared.nix {inherit config lib;};
 
-  removeAged =
-    pkgs.runCommandLocal "zapret-network-cleanup" {
-      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
-      meta.mainProgram = "zapret-network-cleanup";
-
+  removeAged = rust.mkRustTool {
+    inherit pkgs;
+    name = "zapret-network-cleanup";
+    src = ./cleanup.rs;
+    env = {
       ZAPRET_STATE_DIR = shared.stateDir;
       ZAPRET_NETWORKS_DIR = shared.networksDir;
       ZAPRET_CURRENT_DIR = shared.currentDir;
@@ -26,10 +27,8 @@
       ZAPRET_HOSTLISTS = concatLines shared.hostlistNames;
       ZAPRET_RETENTION_DAYS = toString shared.retentionDays;
       ZAPRET_IDLE_DAYS = toString shared.idleDays;
-    } ''
-      mkdir -p "$out/bin"
-      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/zapret-network-cleanup" ${./cleanup.rs}
-    '';
+    };
+  };
 in
   mkIf cfg.enable {
     systemd = {

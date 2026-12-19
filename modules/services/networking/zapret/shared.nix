@@ -57,6 +57,7 @@ in {
     offlineNetwork
     nameFile
     addedIndex
+    hostlistNames
     user
     group
     ;

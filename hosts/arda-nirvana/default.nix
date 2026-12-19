@@ -41,8 +41,8 @@
         enable = true;
         interface = config.modules.device.wirelessInterface;
         uploadKbit = 19000;
-        burstBytes = 3400000;
-        peakKbit = 50000;
+        burstBytes = 2500000;
+        peakKbit = 36000;
       };
       realityProxy = {
         enable = true;

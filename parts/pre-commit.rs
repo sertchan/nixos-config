@@ -28,17 +28,12 @@ const RUSTFMT_BIN: &str = match option_env!("RUSTFMT_BIN") {
     None => "rustfmt",
 };
 
-const SHELLCHECK_BIN: &str = match option_env!("SHELLCHECK_BIN") {
-    Some(v) => v,
-    None => "shellcheck",
-};
-
 const STYLUA_BIN: &str = match option_env!("STYLUA_BIN") {
     Some(v) => v,
     None => "stylua",
 };
 
-fn staged_files(pattern: &str) -> Vec<String> {
+fn staged_files(patterns: &[&str]) -> Vec<String> {
     Command::new(GIT_BIN)
         .args([
             "diff",
@@ -46,8 +41,8 @@ fn staged_files(pattern: &str) -> Vec<String> {
             "--name-only",
             "--diff-filter=ACMR",
             "--",
-            pattern,
         ])
+        .args(patterns)
         .output()
         .ok()
         .filter(|out| out.status.success())
@@ -83,16 +78,27 @@ fn main() {
         process::exit(1);
     }
 
-    let nix_files = staged_files("*.nix");
-    let lua_files = staged_files("*.lua");
-    let rs_files = staged_files("*.rs");
-    let sh_files = staged_files("*.sh");
+    let nix_files = staged_files(&["*.nix"]);
+    let lua_files = staged_files(&["*.lua"]);
+    let rs_files = staged_files(&["*.rs"]);
+    let legacy_files = staged_files(&["*.sh", "*.c", "*.awk", "*.jq"]);
 
-    if nix_files.is_empty() && lua_files.is_empty() && rs_files.is_empty() && sh_files.is_empty() {
+    if nix_files.is_empty()
+        && lua_files.is_empty()
+        && rs_files.is_empty()
+        && legacy_files.is_empty()
+    {
         return;
     }
 
     let mut failed = false;
+
+    if !legacy_files.is_empty() {
+        for path in &legacy_files {
+            eprintln!("disallowed legacy file staged: {path}");
+        }
+        failed = true;
+    }
 
     if !nix_files.is_empty() {
         if !run_ok(ALEJANDRA_BIN, &["--check"], &nix_files) {
@@ -111,10 +117,6 @@ fn main() {
     }
 
     if !rs_files.is_empty() && !run_ok(RUSTFMT_BIN, &["--edition", "2021", "--check"], &rs_files) {
-        failed = true;
-    }
-
-    if !sh_files.is_empty() && !run_ok(SHELLCHECK_BIN, &["-s", "bash", "-e", "SC2154"], &sh_files) {
         failed = true;
     }
 

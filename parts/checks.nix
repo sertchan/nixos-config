@@ -5,6 +5,7 @@
   inherit (builtins) concatLists elem filter;
   inherit (pkgs.lib.attrsets) mapAttrsToList mergeAttrsList optionalAttrs;
   inherit (pkgs.lib.lists) optionals;
+  inherit (pkgs.lib.meta) getExe;
   inherit (pkgs.lib.strings) concatLines;
 
   inherit (inputs) self;
@@ -19,6 +20,15 @@
     mkCheck name [pkgs.gcc pkgs.rustc] ''
       rustc --test -D warnings --edition 2021 --check-cfg 'cfg(harness)' --check-cfg 'cfg(test)' -o ${name}-test ${src}
       ./${name}-test
+    '';
+
+  repoCheckBin =
+    pkgs.runCommandLocal "repo-check" {
+      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+      meta.mainProgram = "repo-check";
+    } ''
+      mkdir -p "$out/bin"
+      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/repo-check" ${./repo-check.rs}
     '';
 
   hostWarnings = name: nixos: let
@@ -112,9 +122,7 @@ in
     rust-formatting = mkCheck "rust-formatting" [pkgs.findutils pkgs.rustfmt] ''
       find ${self} -name '*.rs' -exec rustfmt --edition 2021 --check {} +
     '';
-    shellcheck = mkCheck "shellcheck" [pkgs.findutils pkgs.shellcheck] ''
-      find ${self} -name '*.sh' -exec shellcheck -s bash -e SC2154 {} +
-    '';
+    stella-nvme = mkRustTest "stella-nvme" "${self}/modules/services/stella/nvme.rs";
     stella-rapl = mkRustTest "stella-rapl" "${self}/modules/services/stella/rapl.rs";
     stella-perf = mkRustTest "stella-perf" "${self}/modules/services/stella/perf.rs";
     stella-turbostat = mkRustTest "stella-turbostat" "${self}/modules/services/stella/turbostat.rs";
@@ -128,26 +136,10 @@ in
     zapret-cleanup = mkRustTest "zapret-cleanup" "${self}/modules/services/networking/zapret/cleanup.rs";
     zapret-network-select = mkRustTest "zapret-network-select" "${self}/modules/services/networking/zapret/network-select.rs";
     zapret-network-dispatcher = mkRustTest "zapret-network-dispatcher" "${self}/modules/services/networking/zapret/network-dispatcher.rs";
+    repo-check-unit = mkRustTest "repo-check-unit" "${self}/parts/repo-check.rs";
     lint = mkCheck "lint" [pkgs.statix] "statix check ${self}";
     dead-code = mkCheck "dead-code" [pkgs.deadnix] "deadnix --fail ${self}";
-    no-comments = mkCheck "no-comments" [pkgs.gnugrep] ''
-      fail=0
-      check_pattern() {
-        pattern=$1
-        shift
-        if grep -rn -E "$pattern" "$@" ${self}; then
-          fail=1
-        fi
-      }
-      check_pattern '^[[:space:]]*#' --include='*.nix'
-      if grep -rn -E '^[[:space:]]*#' --include='*.sh' ${self} | grep -v ':1:#!'; then
-        fail=1
-      fi
-      check_pattern '^[[:space:]]*--' --include='*.lua'
-      check_pattern '^[[:space:]]*(//|/\*)' --include='*.kdl' --include='*.rs' --include='*.c' --include='*.mjs'
-      check_pattern '/\*' --include='*.css'
-      [ "$fail" -eq 0 ]
-    '';
+    repo-policy = mkCheck "repo-policy" [] "${getExe repoCheckBin} ${self}";
     warnings = mkCheck "warnings" [] ''
       warnings=${pkgs.writeText "eval-warnings" (concatLines allWarnings)}
       if [ -s "$warnings" ]; then

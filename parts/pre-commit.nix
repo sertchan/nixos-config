@@ -10,7 +10,6 @@ in
     STATIX_BIN = getExe pkgs.statix;
     DEADNIX_BIN = getExe pkgs.deadnix;
     RUSTFMT_BIN = getExe pkgs.rustfmt;
-    SHELLCHECK_BIN = getExe pkgs.shellcheck;
     STYLUA_BIN = getExe pkgs.stylua;
   } ''
     mkdir -p "$out/bin"

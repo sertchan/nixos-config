@@ -4,50 +4,26 @@
   pkgs,
   ...
 }: let
+  inherit (builtins) attrNames;
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkIf;
-  inherit (builtins) attrNames;
-  inherit (lib.strings) escapeShellArgs;
+  inherit (lib.strings) concatLines;
 
   cfg = config.modules.services.realityProxy;
   shared = import ./shared.nix {inherit config lib;};
 
-  createSecrets = pkgs.writeShellApplication {
-    name = "sing-box-reality-keys";
-    runtimeInputs = with pkgs; [coreutils gnused sing-box];
-    text = ''
-      dir=${shared.secretDir}
-      umask 077
-      mkdir -p "$dir/users"
+  createSecrets =
+    pkgs.runCommandLocal "sing-box-reality-keys" {
+      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+      meta.mainProgram = "sing-box-reality-keys";
 
-      if [ ! -s "$dir/private_key" ] || [ ! -s "$dir/public_key" ]; then
-        pair=$(sing-box generate reality-keypair)
-        printf '%s\n' "$pair" | sed -n 's/^PrivateKey: //p' >"$dir/private_key.new"
-        printf '%s\n' "$pair" | sed -n 's/^PublicKey: //p' >"$dir/public_key.new"
-        mv -f "$dir/private_key.new" "$dir/private_key"
-        mv -f "$dir/public_key.new" "$dir/public_key"
-      fi
-
-      if [ ! -s "$dir/short_id" ]; then
-        sing-box generate rand --hex 8 >"$dir/short_id.new"
-        mv -f "$dir/short_id.new" "$dir/short_id"
-      fi
-
-      clients=(${escapeShellArgs (attrNames cfg.users)})
-      declare -A wanted=()
-      for name in "''${clients[@]}"; do
-        wanted[$name]=1
-        [ -s "$dir/users/$name" ] && continue
-        sing-box generate uuid >"$dir/users/$name.new"
-        mv -f "$dir/users/$name.new" "$dir/users/$name"
-      done
-
-      for file in "$dir"/users/*; do
-        [ -e "$file" ] || continue
-        [ -n "''${wanted["$(basename "$file")"]:-}" ] || rm -f "$file"
-      done
+      SING_BOX_BIN = getExe pkgs.sing-box;
+      REALITY_SECRET_DIR = shared.secretDir;
+      REALITY_CLIENTS = concatLines (attrNames cfg.users);
+    } ''
+      mkdir -p "$out/bin"
+      rustc -O -D warnings -C strip=symbols --edition 2021 -o "$out/bin/sing-box-reality-keys" ${./keys.rs}
     '';
-  };
 in
   mkIf cfg.enable {
     systemd.services.sing-box-reality-keys = {

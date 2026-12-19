@@ -5,7 +5,7 @@
   inherit (builtins) baseNameOf filter isPath map;
   inherit (lib.attrsets) attrValues;
   inherit (lib.modules) mkForce;
-  inherit (lib.strings) escapeShellArgs hasPrefix;
+  inherit (lib.strings) hasPrefix;
 
   zapret2 = config.services.zapret2;
 
@@ -152,20 +152,4 @@ in {
     SystemCallFilter = ["@system-service" "~@privileged @resources"];
     UMask = "0077";
   };
-
-  requireOwner = ''
-    if [ "$(id -un)" != "${user}" ]; then
-      echo "zapret state belongs to ${user}, start this through its systemd unit" >&2
-      exit 1
-    fi
-  '';
-
-  shellPaths = ''
-    lock_file=${stateDir}/.lock
-    networks_dir=${networksDir}
-    current=${currentDir}
-    index=${addedIndex}
-    name_file=${nameFile}
-    hostlists=(${escapeShellArgs hostlistNames})
-  '';
 }

@@ -58,7 +58,6 @@ in {
           serve-expired-reply-ttl = staleReplySeconds;
           serve-expired-client-timeout = 0;
           cache-min-ttl = shortestHoldSeconds;
-          tls-cert-bundle = config.security.pki.caBundle;
           aggressive-nsec = true;
           deny-any = true;
         };
@@ -78,11 +77,9 @@ in {
       AmbientCapabilities = mkForce [""];
       CapabilityBoundingSet = mkForce [""];
       KeyringMode = "private";
-      LockPersonality = true;
       PrivateIPC = true;
       PrivateUsers = true;
       RemoveIPC = true;
-      RestrictSUIDSGID = true;
       SystemCallErrorNumber = "EPERM";
       SystemCallFilter = mkForce ["@system-service" "~@privileged @resources"];
       UMask = "0077";

@@ -14,7 +14,7 @@ in {
     };
 
     services.resolved.settings.Resolve = {
-      DNSOverTLS = mkForce "false";
+      DNSOverTLS = "false";
       DNSSEC = "false";
     };
   };

@@ -55,7 +55,7 @@ in {
     enable = true;
     settings = {
       Resolve = {
-        DNSOverTLS = "true";
+        DNSOverTLS = mkDefault "true";
         Domains = ["~."];
         LLMNR = "false";
         MulticastDNS = "false";

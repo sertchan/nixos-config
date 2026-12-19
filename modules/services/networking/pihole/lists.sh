@@ -1,10 +1,19 @@
+ready=0
 for _ in $(seq 60); do
-  curl -s -o /dev/null "$api/auth" && [ -s "$cli_pw" ] && break
+  if curl -s -o /dev/null "$api/auth" && [ -s "$cli_pw" ]; then
+    ready=1
+    break
+  fi
   sleep 1
 done
 
+if [ "$ready" -ne 1 ]; then
+  echo "Pi-hole API or cli_pw did not become ready in time" >&2
+  exit 1
+fi
+
 sid=$(jq -n --rawfile password "$cli_pw" '{password: ($password | rtrimstr("\n"))}' |
-  curl -sS --fail -X POST "$api/auth" --data @- | jq -r '.session.sid')
+  curl -sS --fail -X POST "$api/auth" --data @- | jq -er '.session.sid // empty')
 
 logout() {
   curl -sS -X DELETE "$api/auth" -H "sid: $sid" >/dev/null || true
@@ -34,5 +43,8 @@ done <"$declared"
 
 if [ "$changed" -eq 1 ]; then
   pihole -g
-  kill -s SIGRTMIN "$(systemctl show --property MainPID --value pihole-ftl.service)"
+  pid=$(systemctl show --property MainPID --value pihole-ftl.service)
+  if [ "${pid:-0}" -gt 0 ]; then
+    kill -s SIGRTMIN "$pid"
+  fi
 fi

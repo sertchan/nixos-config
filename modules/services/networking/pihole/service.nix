@@ -140,7 +140,6 @@ in {
             cli_pw = true;
             excludeDomains = cfg.hiddenDomains;
           };
-          misc.dnsmasq_lines = ["strict-order"];
         };
       };
 

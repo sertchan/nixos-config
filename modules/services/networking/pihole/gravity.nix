@@ -7,7 +7,7 @@
   inherit (builtins) readFile;
   inherit (lib.lists) optionals;
   inherit (lib.meta) getExe;
-  inherit (lib.modules) mkIf;
+  inherit (lib.modules) mkForce mkIf;
   inherit (lib.strings) concatLines;
 
   cfg = config.modules.services.pihole;
@@ -25,7 +25,10 @@
     runtimeInputs = [ftl.piholePackage pkgs.procps pkgs.systemd];
     text = ''
       pihole -g
-      kill -s SIGRTMIN "$(systemctl show --property MainPID --value ${ftlUnit})"
+      pid=$(systemctl show --property MainPID --value ${ftlUnit})
+      if [ "''${pid:-0}" -gt 0 ]; then
+        kill -s SIGRTMIN "$pid"
+      fi
     '';
   };
 
@@ -48,25 +51,30 @@
       Group = ftl.group;
       ReadWritePaths = [ftl.configDirectory ftl.stateDirectory ftl.logDirectory];
       CapabilityBoundingSet = "";
+      DevicePolicy = "closed";
+      KeyringMode = "private";
       LockPersonality = true;
+      MemoryDenyWriteExecute = true;
       NoNewPrivileges = true;
       PrivateDevices = true;
       PrivateIPC = true;
       PrivateTmp = true;
       ProtectClock = true;
       ProtectControlGroups = true;
-      ProtectHome = true;
+      ProtectHome = mkForce true;
       ProtectHostname = true;
       ProtectKernelLogs = true;
       ProtectKernelModules = true;
       ProtectKernelTunables = true;
       ProtectSystem = "strict";
       RemoveIPC = true;
-      RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
+      RestrictAddressFamilies = mkForce "AF_UNIX AF_INET AF_INET6";
       RestrictNamespaces = true;
       RestrictRealtime = true;
       RestrictSUIDSGID = true;
       SystemCallArchitectures = "native";
+      SystemCallErrorNumber = "EPERM";
+      SystemCallFilter = ["@system-service" "~@privileged @resources"];
       UMask = "0077";
     };
 in {
@@ -79,7 +87,23 @@ in {
       services = {
         pihole-ftl.serviceConfig = localBind;
 
-        pihole-ftl-setup.serviceConfig = localBind;
+        pihole-ftl-setup.serviceConfig =
+          localBind
+          // {
+            CapabilityBoundingSet = "";
+            KeyringMode = "private";
+            PrivateIPC = true;
+            ProtectClock = true;
+            ProtectHome = mkForce true;
+            ProtectHostname = true;
+            ProtectKernelLogs = true;
+            RemoveIPC = true;
+            RestrictAddressFamilies = mkForce "AF_UNIX AF_INET AF_INET6";
+            SystemCallArchitectures = "native";
+            SystemCallErrorNumber = "EPERM";
+            SystemCallFilter = ["@system-service" "~@privileged @resources"];
+            UMask = "0077";
+          };
 
         pihole-lists = {
           description = "Keep the Pi-hole blocklists equal to modules.services.pihole.lists and localLists";

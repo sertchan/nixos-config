@@ -32,7 +32,7 @@
       stranger=$(key $T/stranger stranger)
       GNUPGHOME=$T/owner gpg --batch --armor --export "$owner" >$T/owner.asc
 
-      script=${config.system.build.signedUpgrade}/bin/signed-upgrade
+      script=${getExe config.system.build.signedUpgrade}
       tools=$(grep '^export PATH=' $script | sed -e 's/^export PATH="//' -e 's/:\$PATH"$//' -e 's/"$//')
       sed -e "s|^export PATH=.*|export PATH=\"$T/fake:$tools\"|" \
         -e "s|/var/lib/signed-upgrade|$T/state|g" \

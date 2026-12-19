@@ -7,7 +7,7 @@
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkIf;
   inherit (lib.options) literalExpression mkEnableOption mkOption;
-  inherit (lib) types;
+  inherit (lib.types) ints path str strMatching;
 
   cfg = config.modules.services.signedUpgrade;
   unit = "signed-upgrade";
@@ -111,36 +111,36 @@ in {
     enable = mkEnableOption "switching to the newest signed commit of the configuration repository";
 
     repository = mkOption {
-      type = types.str;
+      type = str;
       description = "Git URL of the configuration repository that the service clones as root";
     };
 
     branch = mkOption {
-      type = types.str;
+      type = str;
       default = "main";
       description = "Branch whose head commit the service builds and switches to";
     };
 
     host = mkOption {
-      type = types.str;
+      type = str;
       default = config.networking.hostName;
       defaultText = literalExpression "config.networking.hostName";
       description = "Attribute under nixosConfigurations that the service builds";
     };
 
     fingerprint = mkOption {
-      type = types.strMatching "[0-9A-F]{40}";
+      type = strMatching "[0-9A-F]{40}";
       description = "Primary key fingerprint that must sign the head commit. Any other signer stops the switch";
     };
 
     key = mkOption {
-      type = types.path;
+      type = path;
       default = ./owner.asc;
       description = "Public key file imported into a temporary keyring to check the signature";
     };
 
     switchTimeout = mkOption {
-      type = types.ints.positive;
+      type = ints.positive;
       default = 300;
       description = ''
         Seconds the switch may take before it is stopped and the previous system is restored
@@ -151,7 +151,7 @@ in {
     };
 
     resolverProbe = mkOption {
-      type = types.str;
+      type = str;
       default = "example.com";
       description = ''
         Domain under which a random name is looked up after the switch, through the
@@ -164,12 +164,12 @@ in {
     };
 
     operator = mkOption {
-      type = types.str;
+      type = str;
       description = "User that may start the service through polkit without a password. The user cannot pass arguments to it";
     };
 
     dates = mkOption {
-      type = types.str;
+      type = str;
       default = "04:40";
       description = "systemd calendar time of the daily run, so the system follows the signed head without a trigger";
     };

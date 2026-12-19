@@ -1,0 +1,199 @@
+let
+  edition = "2024";
+  rustRoot = ../rust;
+  jsonSrc = rustRoot + "/lib/json.rs";
+  resolveSrc = src:
+    if builtins.isPath src
+    then src
+    else rustRoot + "/${src}";
+
+  cfgFlags = [
+    "--check-cfg"
+    "cfg(harness)"
+    "--check-cfg"
+    "cfg(test)"
+  ];
+
+  clippyFlags = [
+    "-D"
+    "warnings"
+    "-W"
+    "clippy::all"
+    "-W"
+    "clippy::allow_attributes"
+    "-W"
+    "clippy::cast_lossless"
+    "-W"
+    "clippy::cloned_instead_of_copied"
+    "-W"
+    "clippy::dbg_macro"
+    "-W"
+    "clippy::explicit_iter_loop"
+    "-W"
+    "clippy::flat_map_option"
+    "-W"
+    "clippy::if_not_else"
+    "-W"
+    "clippy::implicit_clone"
+    "-W"
+    "clippy::items_after_statements"
+    "-W"
+    "clippy::large_types_passed_by_value"
+    "-W"
+    "clippy::manual_let_else"
+    "-W"
+    "clippy::manual_string_new"
+    "-W"
+    "clippy::match_same_arms"
+    "-W"
+    "clippy::mem_forget"
+    "-W"
+    "clippy::needless_pass_by_value"
+    "-W"
+    "clippy::needless_raw_string_hashes"
+    "-W"
+    "clippy::option_option"
+    "-W"
+    "clippy::panic"
+    "-W"
+    "clippy::redundant_clone"
+    "-W"
+    "clippy::redundant_closure_for_method_calls"
+    "-W"
+    "clippy::ref_option"
+    "-W"
+    "clippy::semicolon_if_nothing_returned"
+    "-W"
+    "clippy::single_match_else"
+    "-W"
+    "clippy::todo"
+    "-W"
+    "clippy::unimplemented"
+    "-W"
+    "clippy::uninlined_format_args"
+    "-W"
+    "clippy::unnecessary_wraps"
+    "-W"
+    "clippy::unnested_or_patterns"
+    "-W"
+    "clippy::unreadable_literal"
+    "-W"
+    "clippy::unused_async"
+    "-W"
+    "clippy::unwrap_used"
+    "-W"
+    "clippy::wildcard_imports"
+  ];
+
+  mkJsonLib = pkgs:
+    pkgs.runCommandLocal "nixos-json-rlib" {
+      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+    } ''
+      mkdir -p "$out/lib"
+      rustc --crate-type rlib --crate-name nixos_json -O -D warnings -C overflow-checks=on --edition ${edition} -o "$out/lib/libnixos_json.rlib" ${jsonSrc}
+    '';
+
+  jsonFlags = pkgs: useJson:
+    pkgs.lib.lists.optionals useJson [
+      "--extern"
+      "nixos_json=${mkJsonLib pkgs}/lib/libnixos_json.rlib"
+    ];
+
+  mkRustTool = {
+    pkgs,
+    name,
+    src,
+    env ? {},
+    extraFlags ? [],
+    useJson ? false,
+  }: let
+    inherit (pkgs.lib.strings) escapeShellArgs;
+
+    flags =
+      [
+        "-O"
+        "-D"
+        "warnings"
+        "-C"
+        "strip=symbols"
+        "-C"
+        "overflow-checks=on"
+        "-C"
+        "lto=thin"
+        "--edition"
+        edition
+      ]
+      ++ cfgFlags
+      ++ jsonFlags pkgs useJson
+      ++ extraFlags;
+  in
+    pkgs.runCommandLocal name (
+      {
+        nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+        meta.mainProgram = name;
+      }
+      // env
+    ) ''
+      mkdir -p "$out/bin"
+      rustc ${escapeShellArgs flags} -o "$out/bin/${name}" ${resolveSrc src}
+    '';
+
+  mkRustTest = {
+    pkgs,
+    name,
+    src,
+    useJson ? false,
+  }: let
+    inherit (pkgs.lib.strings) escapeShellArgs;
+
+    flags =
+      [
+        "--test"
+        "-D"
+        "warnings"
+        "--edition"
+        edition
+      ]
+      ++ cfgFlags
+      ++ jsonFlags pkgs useJson;
+  in
+    pkgs.runCommand "check-${name}" {
+      nativeBuildInputs = [pkgs.gcc pkgs.rustc];
+    } ''
+      rustc ${escapeShellArgs flags} -o ${name}-test ${resolveSrc src}
+      ./${name}-test
+      touch "$out"
+    '';
+
+  mkRustClippy = {
+    pkgs,
+    name,
+    src,
+    crateType ? "bin",
+    extraFlags ? [],
+    useJson ? false,
+  }: let
+    inherit (pkgs.lib.strings) escapeShellArgs;
+
+    flags =
+      [
+        "--crate-type"
+        crateType
+        "--emit=metadata"
+        "--edition"
+        edition
+      ]
+      ++ cfgFlags
+      ++ clippyFlags
+      ++ jsonFlags pkgs useJson
+      ++ extraFlags;
+  in
+    pkgs.runCommand "check-clippy-${name}" {
+      nativeBuildInputs = [pkgs.clippy pkgs.gcc pkgs.rustc];
+    } ''
+      clippy-driver ${escapeShellArgs flags} -o main.rmeta ${resolveSrc src}
+      touch "$out"
+    '';
+in {
+  inherit edition rustRoot jsonSrc cfgFlags clippyFlags mkJsonLib mkRustTool mkRustTest mkRustClippy;
+}

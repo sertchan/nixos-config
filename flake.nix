@@ -9,5 +9,5 @@
     };
   };
 
-  outputs = inputs: import ./parts {inherit inputs;};
+  outputs = inputs: import ./nix {inherit inputs;};
 }

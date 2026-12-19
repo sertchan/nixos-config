@@ -5,23 +5,29 @@
   utils,
   ...
 }: let
+  inherit (lib.meta) getExe getExe';
   inherit (lib.modules) mkIf mkRenamedOptionModule;
   inherit (lib.options) mkEnableOption mkOption;
+  inherit (lib.strings) escapeShellArg;
   inherit (lib.types) ints str;
 
   cfg = config.modules.services.trafficShaping;
 
   device = "sys-subsystem-net-devices-${utils.escapeSystemdPath cfg.interface}.device";
-  tc = "${pkgs.iproute2}/bin/tc";
+  tc = getExe' pkgs.iproute2 "tc";
   frameBytes = 1514;
   flowQueuePackets = 300;
   bucketWaitMs = 300;
 
-  apply = pkgs.writeShellScript "traffic-shaping-apply" ''
-    set -eu
-    ${tc} qdisc replace dev ${cfg.interface} root handle 1: tbf rate ${toString cfg.uploadKbit}kbit burst ${toString cfg.burstBytes} peakrate ${toString cfg.peakKbit}kbit mtu ${toString frameBytes} latency ${toString bucketWaitMs}ms
-    ${tc} qdisc replace dev ${cfg.interface} parent 1:1 fq flow_limit ${toString flowQueuePackets}
-  '';
+  apply = pkgs.writeShellApplication {
+    name = "traffic-shaping-apply";
+    runtimeInputs = [pkgs.iproute2];
+    text = ''
+      dev=${escapeShellArg cfg.interface}
+      tc qdisc replace dev "$dev" root handle 1: tbf rate ${toString cfg.uploadKbit}kbit burst ${toString cfg.burstBytes} peakrate ${toString cfg.peakKbit}kbit mtu ${toString frameBytes} latency ${toString bucketWaitMs}ms
+      tc qdisc replace dev "$dev" parent 1:1 fq flow_limit ${toString flowQueuePackets}
+    '';
+  };
 in {
   imports = map (option: mkRenamedOptionModule ["modules" "services" "uploadShaper" option] ["modules" "services" "trafficShaping" option]) [
     "enable"
@@ -85,27 +91,38 @@ in {
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = apply;
-        ExecStop = "-${tc} qdisc del dev ${cfg.interface} root";
+        ExecStart = getExe apply;
+        ExecStop = utils.escapeSystemdExecArgs ["-${tc}" "qdisc" "del" "dev" cfg.interface "root"];
         AmbientCapabilities = ["CAP_NET_ADMIN"];
         CapabilityBoundingSet = ["CAP_NET_ADMIN"];
+        DevicePolicy = "closed";
         DynamicUser = true;
+        KeyringMode = "private";
         LockPersonality = true;
         MemoryDenyWriteExecute = true;
         NoNewPrivileges = true;
         PrivateDevices = true;
+        PrivateIPC = true;
         PrivateTmp = true;
+        ProcSubset = "pid";
         ProtectClock = true;
         ProtectControlGroups = true;
         ProtectHome = true;
         ProtectHostname = true;
         ProtectKernelLogs = true;
+        ProtectKernelModules = true;
         ProtectKernelTunables = true;
+        ProtectProc = "invisible";
         ProtectSystem = "strict";
+        RemoveIPC = true;
         RestrictAddressFamilies = ["AF_NETLINK"];
         RestrictNamespaces = true;
         RestrictRealtime = true;
+        RestrictSUIDSGID = true;
         SystemCallArchitectures = "native";
+        SystemCallErrorNumber = "EPERM";
+        SystemCallFilter = ["@system-service" "~@privileged @resources"];
+        UMask = "0077";
       };
     };
   };

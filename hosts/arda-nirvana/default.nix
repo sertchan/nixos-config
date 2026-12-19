@@ -39,7 +39,7 @@
       };
       trafficShaping = {
         enable = true;
-        interface = "wlp0s20f3";
+        interface = config.modules.device.wirelessInterface;
         uploadKbit = 19000;
         burstBytes = 3400000;
         peakKbit = 50000;

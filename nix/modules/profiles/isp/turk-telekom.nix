@@ -11,26 +11,17 @@
 in {
   imports = [
     (mkRemovedOptionModule ["modules" "services" "ipv4Only"] ''
-      Merged into modules.profiles.turkTelekom, because broken international IPv6
-      peering is part of the Turk Telekom profile. Enable modules.profiles.turkTelekom
-      instead
+      Merged into modules.profiles.turkTelekom. Enable that instead
     '')
   ];
 
   options.modules.profiles.turkTelekom = {
-    enable = mkEnableOption ''
-      ISP defaults for Turk Telekom lines
-
-      Enables DPI bypass through zapret and IPv4-first outbound routing while
-      keeping the IPv6 kernel stack and loopback alive for dual-stack listeners.
-      Line-rate upload shaping stays per-host under modules.services.trafficShaping
-      because plan speeds vary by subscription
-    '';
+    enable = mkEnableOption "Turk Telekom defaults (zapret + IPv4-first outbound routing)";
 
     ipv6RouteTable = mkOption {
       type = ints.positive;
       default = 100;
-      description = "Routing table where NetworkManager places IPv6 routes so they stay out of the main table";
+      description = "Separate routing table for NetworkManager IPv6 routes so they stay out of main";
     };
   };
 
@@ -38,7 +29,7 @@ in {
     assertions = [
       {
         assertion = !(config.modules.services.realityProxy.enable or false) || config.modules.services.zapret.enable;
-        message = "Proxy clients on a Turk Telekom line would leave without DPI bypass. Keep modules.services.zapret enabled or disable modules.services.realityProxy";
+        message = "realityProxy on Turk Telekom needs modules.services.zapret enabled";
       }
     ];
 

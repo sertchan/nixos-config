@@ -25,16 +25,13 @@
 in {
   imports = [
     (mkRemovedOptionModule ["modules" "services" "wireguardServer"] ''
-      Removed, because WireGuard has no obfuscation and DPI recognises its
-      handshake. Clients connect through modules.services.realityProxy
+      Removed in favor of modules.services.realityProxy
     '')
     (mkRemovedOptionModule ["modules" "services" "realityProxy" "camouflage"] ''
-      Moved to each client, because devices imitate different sites. Set
-      modules.services.realityProxy.users.<name>.sni instead
+      Moved per client to modules.services.realityProxy.users.<name>.sni
     '')
     (mkRemovedOptionModule ["modules" "services" "realityProxy" "dashboard"] ''
-      Replaced by modules.services.realityProxy.localForwards. Declare the
-      loopback service there
+      Replaced by modules.services.realityProxy.localForwards
     '')
     (mkRenamedOptionModule ["modules" "services" "realityProxy" "probeCamouflage"] ["modules" "services" "realityProxy" "defaultSni"])
   ];
@@ -45,13 +42,7 @@ in {
     port = mkOption {
       type = port;
       default = 443;
-      description = ''
-        TCP port clients dial
-
-        443 is where the site that Reality imitates answers, so the port and the
-        handshake tell the same story. nftables redirects it to an unprivileged
-        listener, so sing-box runs without any capability
-      '';
+      description = "Public TCP port for clients (nftables redirects it to sing-box on a high port)";
     };
 
     defaultSni = mkOption {
@@ -62,24 +53,13 @@ in {
         else "www.google.com";
       defaultText = literalExpression ''if config.modules.services.realityProxy.website.enable then config.modules.services.realityProxy.endpoint else "www.google.com"'';
       example = "www.apple.com";
-      description = ''
-        TLS server name (SNI) used as the fallback target for unknown probes and the default for clients
-
-        A probe that sends an unknown server name, or none, is forwarded to this
-        site and sees its real certificate. It must match the sni of at least one client
-      '';
+      description = "Default client SNI and fallback target for unknown TLS probes (must match at least one client)";
     };
 
     endpoint = mkOption {
       type = str;
       example = "seyhan.mooo.com";
-      description = ''
-        Host name or address that clients dial
-
-        It goes into the profile that reality-link serves, where a name is
-        resolved by the client's local bootstrap resolver before the tunnel is
-        up. It has no default, so a host that leaves it out fails to evaluate
-      '';
+      description = "Public hostname or IP embedded into client profiles";
     };
 
     clientResolver = {
@@ -87,20 +67,13 @@ in {
         type = str;
         default = "127.0.0.53";
         example = "127.0.0.1";
-        description = ''
-          Loopback resolver that answers the DNS queries clients send through the
-          tunnel
-
-          Each client's queries leave from its own 127.0.0.x address, named after
-          the client in /etc/hosts, so a resolver that logs by source address tells
-          the devices apart
-        '';
+        description = "Loopback DNS server for tunnel clients (each client binds a distinct 127.0.0.x source IP)";
       };
 
       port = mkOption {
         type = port;
         default = 53;
-        description = "Port of modules.services.realityProxy.clientResolver.address";
+        description = "Port for modules.services.realityProxy.clientResolver.address";
       };
     };
 
@@ -108,13 +81,7 @@ in {
       type = listOf str;
       default = [];
       example = ["arpa"];
-      description = ''
-        Domain suffixes the server answers with NXDOMAIN itself
-
-        Client queries for these names never reach
-        modules.services.realityProxy.clientResolver, so they stay out of its log
-        and statistics
-      '';
+      description = "Domain suffixes answered with NXDOMAIN directly in sing-box before hitting clientResolver";
     };
 
     handshakeResolver = {
@@ -122,26 +89,20 @@ in {
         type = str;
         default = "127.0.0.53";
         example = "127.0.0.1";
-        description = ''
-          Loopback resolver that finds the address of the site Reality imitates
-
-          The server looks the site up for every handshake. A resolver that caches
-          and keeps no query log, such as Unbound, keeps these lookups fast and out
-          of the client resolver's log
-        '';
+        description = "Loopback DNS server used to resolve Reality handshake targets";
       };
 
       port = mkOption {
         type = port;
         default = 53;
-        description = "Port of modules.services.realityProxy.handshakeResolver.address";
+        description = "Port for modules.services.realityProxy.handshakeResolver.address";
       };
     };
 
     addressStrategy = mkOption {
       type = enum addressStrategies;
       default = "prefer_ipv6";
-      description = "IP address family preference sing-box uses when resolving outbound and client DNS lookups";
+      description = "DNS address family preference in sing-box";
     };
 
     localForwards = mkOption {
@@ -150,35 +111,30 @@ in {
           address = mkOption {
             type = str;
             example = "10.53.0.80";
-            description = "Address inside the tunnel that clients dial over TCP to reach this loopback service";
+            description = "Tunnel IP clients connect to for this forward";
           };
 
           tunnelPort = mkOption {
             type = port;
             example = 80;
-            description = "TCP port clients dial on address inside the tunnel";
+            description = "Tunnel TCP port for this forward";
           };
 
           targetPort = mkOption {
             type = port;
             example = 8053;
-            description = "Loopback TCP port on this host that receives the forwarded connection";
+            description = "Local 127.0.0.1 TCP port receiving forwarded traffic";
           };
 
           restricted = mkOption {
             type = bool;
             default = false;
-            description = "Allow only clients that name this forward in allowedForwards";
+            description = "Limit access to clients listing this forward in allowedForwards";
           };
         };
       });
       default = {};
-      description = ''
-        Loopback TCP services exposed inside the tunnel
-
-        Requests stay inside the encrypted Reality session and connect to
-        127.0.0.1 on targetPort
-      '';
+      description = "Localhost TCP ports exposed inside the encrypted tunnel";
     };
 
     users = mkOption {
@@ -192,7 +148,7 @@ in {
             type = listOf str;
             default = [];
             example = ["t3code"];
-            description = "Names of restricted entries in modules.services.realityProxy.localForwards this client may reach";
+            description = "Restricted localForwards names this client can access";
           };
 
           sni = mkOption {
@@ -200,25 +156,14 @@ in {
             default = cfg.defaultSni;
             defaultText = literalExpression "config.modules.services.realityProxy.defaultSni";
             example = "www.apple.com";
-            description = ''
-              TLS server name (SNI) whose TLS 1.3 handshake this client borrows
-
-              It must speak TLS 1.3 with X25519 and stay reachable without DPI
-              bypass. A probe that names this host is forwarded to it and sees its
-              real certificate
-            '';
+            description = "TLS 1.3 + X25519 hostname imitated for this client's Reality handshake";
           };
 
           fingerprint = mkOption {
             type = enum fingerprints;
             default = "safari";
             example = "chrome";
-            description = ''
-              Browser whose ClientHello the client imitates through uTLS
-
-              Pick the browser the device ships with, so the handshake matches
-              what the rest of its traffic looks like
-            '';
+            description = "uTLS browser fingerprint for this client";
           };
         };
       });
@@ -231,13 +176,7 @@ in {
           };
         }
       '';
-      description = ''
-        Clients allowed in, keyed by the name shown in the client app
-
-        Each name gets its own UUID, made on first start under the state directory
-        and kept out of the store. A name removed here loses its UUID on the next
-        start. Run sudo reality-link with a name to hand its profile over
-      '';
+      description = "Allowed clients keyed by display name (UUIDs live in /var/lib/sing-box/reality, share via sudo reality-link)";
     };
   };
 
@@ -245,27 +184,27 @@ in {
     assertions = [
       {
         assertion = all (name: match clientName name != null) (attrNames cfg.users);
-        message = "A name in modules.services.realityProxy.users has a character other than letters, digits, spaces, dots, dashes and underscores, or starts or ends with a space. Rename the client";
+        message = "realityProxy.users names may only contain letters, digits, spaces, dots, dashes or underscores (no leading or trailing spaces)";
       }
       {
         assertion = cfg.users != {};
-        message = "modules.services.realityProxy has no clients, so nothing could ever connect. Add one under modules.services.realityProxy.users or disable the proxy";
+        message = "realityProxy.users is empty. Add a client or disable realityProxy";
       }
       {
         assertion = cfg.port != shared.servicePort;
-        message = "modules.services.realityProxy.port is ${toString cfg.port}, the port sing-box itself listens on behind the redirect. Pick another public port";
+        message = "realityProxy.port cannot be ${toString cfg.port} because sing-box already listens there";
       }
       {
         assertion = any (user: user.sni == cfg.defaultSni) (attrValues cfg.users);
-        message = "modules.services.realityProxy.defaultSni is ${cfg.defaultSni}, which no client uses, so probes would have nowhere to go. Set it to the sni of a client";
+        message = "realityProxy.defaultSni (${cfg.defaultSni}) must match at least one client's sni";
       }
       {
         assertion = all (user: all (fwd: cfg.localForwards ? ${fwd}) user.allowedForwards) (attrValues cfg.users);
-        message = "A client in modules.services.realityProxy.users names an unknown forward in allowedForwards. Declare it under modules.services.realityProxy.localForwards or remove it";
+        message = "realityProxy.users references an unknown forward in allowedForwards";
       }
       {
         assertion = length forwardEndpoints == length (unique forwardEndpoints);
-        message = "Two entries in modules.services.realityProxy.localForwards share the same address and tunnelPort. Give each forward a distinct endpoint";
+        message = "Two realityProxy.localForwards entries share the same address and tunnelPort";
       }
     ];
 

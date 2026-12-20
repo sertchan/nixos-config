@@ -78,7 +78,7 @@ fn start_daemon(daemon: &mut Option<Child>) {
         sleep(DAEMON_POLL);
     }
 
-    eprintln!("awww-daemon answered no query before the wait ran out");
+    eprintln!("awww-daemon timed out");
 }
 
 fn show(wallpaper: &str, daemon: &mut Option<Child>) {

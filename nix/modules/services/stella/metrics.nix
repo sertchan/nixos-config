@@ -98,7 +98,7 @@ in {
   ];
 
   options.modules.services.stella.metrics.enable =
-    mkEnableOption "root-only hardware counter exporters for Stella telemetry"
+    mkEnableOption "hardware counter exporters for Stella"
     // {
       default = stella.enable;
       defaultText = literalExpression "config.modules.services.stella.enable";
@@ -113,7 +113,7 @@ in {
 
       services = {
         stella-metrics-perf = {
-          description = "Export GPU engine busy time and DRAM bandwidth from perf counters for unprivileged readers";
+          description = "Export perf GPU and memory counters for Stella";
           wantedBy = [multiUser];
           after = [tmpfilesUnit];
           serviceConfig =
@@ -131,7 +131,7 @@ in {
         };
 
         hostmetrics-cpu = {
-          description = "Export turbostat package C-states, busy frequency and power for unprivileged readers";
+          description = "Export turbostat CPU counters for Stella";
           wantedBy = [multiUser];
           after = [tmpfilesUnit];
           serviceConfig =
@@ -156,7 +156,7 @@ in {
         };
 
         hostmetrics = {
-          description = "Export RAPL energy counters for unprivileged readers";
+          description = "Export RAPL energy counters for Stella";
           wantedBy = [multiUser];
           after = [tmpfilesUnit];
           serviceConfig =
@@ -174,7 +174,7 @@ in {
         };
 
         hostmetrics-nvme = {
-          description = "Export NVMe SMART health counters for unprivileged readers";
+          description = "Export NVMe SMART counters for Stella";
           after = [tmpfilesUnit];
           serviceConfig =
             commonHardening

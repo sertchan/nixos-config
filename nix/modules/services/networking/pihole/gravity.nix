@@ -112,7 +112,7 @@ in {
           };
 
         pihole-lists = {
-          description = "Keep the Pi-hole blocklists equal to modules.services.pihole.lists and localLists";
+          description = "Sync Pi-hole blocklists";
           after = [ftlUnit setupUnit networkOnline];
           wants = [networkOnline];
           requires = [ftlUnit];
@@ -128,7 +128,7 @@ in {
         };
 
         pihole-gravity = {
-          description = "Refresh the Pi-hole blocklists";
+          description = "Refresh Pi-hole gravity";
           after = [networkOnline ftlUnit];
           wants = [networkOnline];
           requires = [ftlUnit];
@@ -142,14 +142,14 @@ in {
       };
 
       paths.pihole-gravity = mkIf hasLocalLists {
-        description = "Refresh the Pi-hole blocklists when a local list changes";
+        description = "Watch local Pi-hole blocklists";
         wantedBy = ["paths.target"];
         pathConfig.PathChanged = map (file: "${local.directory}/${file}") local.files;
       };
 
       timers = {
         pihole-gravity = {
-          description = "Refresh the Pi-hole blocklists";
+          description = "Refresh Pi-hole gravity";
           wantedBy = ["timers.target"];
           timerConfig = {
             OnCalendar = "daily";

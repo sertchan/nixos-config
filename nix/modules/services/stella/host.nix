@@ -36,18 +36,13 @@
   };
 in {
   options.modules.services.stella = {
-    enable = mkEnableOption ''
-      host tuning, file descriptor limits, hardware telemetry and DPI tagging for Stella scans
-
-      Enables Stella hardware metric exporters by default and pairs with
-      modules.services.zapret when both are active
-    '';
+    enable = mkEnableOption "host tuning, nofile limits, hardware telemetry and DPI tagging for Stella scans";
 
     user = mkOption {
       type = str;
       default = config.modules.system.mainUser;
       defaultText = literalExpression "config.modules.system.mainUser";
-      description = "User account that runs Stella scans and receives elevated file descriptor limits and DPI group membership";
+      description = "User running Stella scans (gets higher nofile limits and stella-dpi group)";
     };
   };
 
@@ -55,7 +50,7 @@ in {
     assertions = [
       {
         assertion = config.users.users ? ${cfg.user};
-        message = "modules.services.stella.user names ${cfg.user}, which is not a user. Set it to an existing user";
+        message = "modules.services.stella.user (${cfg.user}) does not exist";
       }
     ];
 

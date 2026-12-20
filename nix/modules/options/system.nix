@@ -6,10 +6,10 @@ in {
     mainUser = mkOption {
       type = str;
       example = "seyhan";
-      description = "Primary login account created by core modules and used by desktop, home and service defaults";
+      description = "Main login username used by core, desktop, home and service modules";
     };
 
-    audio.enable = mkEnableOption "the pipewire audio stack";
-    bluetooth.enable = mkEnableOption "the bluetooth stack";
+    audio.enable = mkEnableOption "pipewire audio";
+    bluetooth.enable = mkEnableOption "bluetooth";
   };
 }

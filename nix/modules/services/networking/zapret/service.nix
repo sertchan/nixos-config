@@ -18,13 +18,13 @@
 
   interfaces = filter (iface: iface != null) [dev.wirelessInterface dev.wiredInterface];
 in {
-  options.modules.services.zapret.enable = mkEnableOption "the zapret2 DPI bypass";
+  options.modules.services.zapret.enable = mkEnableOption "zapret2 DPI bypass";
 
   config = mkIf cfg.enable {
     assertions = [
       {
         assertion = interfaces != [];
-        message = "modules.services.zapret needs at least one network interface. Set modules.device.wirelessInterface or modules.device.wiredInterface";
+        message = "modules.services.zapret needs wirelessInterface or wiredInterface set under modules.device";
       }
     ];
 

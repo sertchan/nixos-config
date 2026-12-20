@@ -13,40 +13,30 @@
   queryRetentionDays = 30;
 in {
   options.modules.services.pihole = {
-    enable = mkEnableOption "Pi-hole filtering in front of an Unbound that forwards to Cloudflare over DNS over TLS";
+    enable = mkEnableOption "Pi-hole with Unbound DoT upstream";
 
     port = mkOption {
       type = port;
       default = 5354;
-      description = ''
-        Loopback port Pi-hole answers on
-
-        It stays off 53 so systemd-resolved keeps its stub, and resolved forwards
-        every query here
-      '';
+      description = "Loopback DNS port for Pi-hole (systemd-resolved forwards here from port 53)";
     };
 
     webPort = mkOption {
       type = port;
       default = 8053;
-      description = "Loopback port of the Pi-hole dashboard, reachable from this machine and through modules.services.realityProxy.localForwards";
+      description = "Loopback port for the Pi-hole web UI";
     };
 
     environmentFile = mkOption {
       type = str;
       default = "/var/lib/secrets/pihole-web.env";
-      description = ''
-        Root-only file outside the store holding FTLCONF_webserver_api_password=<password>
-
-        FTL hashes the password itself, so the dashboard and API ask for it while the
-        plaintext never enters a Nix expression. Without the file the dashboard stays open
-      '';
+      description = "Root-only env file with FTLCONF_webserver_api_password=<password> (kept outside the Nix store)";
     };
 
     upstreamPort = mkOption {
       type = port;
       default = 5335;
-      description = "Loopback port Unbound answers Pi-hole on";
+      description = "Loopback port where Unbound listens for Pi-hole";
     };
 
     upstream = {
@@ -54,37 +44,28 @@ in {
         type = str;
         default = "cloudflare-dns.com";
         example = "dns.quad9.net";
-        description = "TLS server name verified on the upstream DNS over TLS resolver";
+        description = "TLS hostname verified for the upstream DoT resolver";
       };
 
       addresses = mkOption {
         type = listOf str;
         default = ["1.1.1.1" "1.0.0.1"];
         example = ["9.9.9.9" "149.112.112.112"];
-        description = "Upstream DNS over TLS resolver IP addresses Unbound forwards to on port 853";
+        description = "Upstream DoT resolver IPs on port 853";
       };
     };
 
     lists = mkOption {
       type = listOf str;
       default = [];
-      description = ''
-        Blocklists gravity downloads, in any format Pi-hole reads
-
-        These and modules.services.pihole.localLists are the only lists Pi-hole keeps.
-        A list added through the dashboard or the API is removed on the next activation or boot
-      '';
+      description = "Blocklist URLs synced into Pi-hole (anything added manually in the UI gets removed on sync)";
     };
 
     hiddenDomains = mkOption {
       type = listOf str;
       default = [];
       example = ["\\.arpa$"];
-      description = ''
-        Regular expressions of domains the dashboard leaves out of the query log and the top lists
-
-        Pi-hole still answers and counts these queries
-      '';
+      description = "Domain regexes hidden from the Pi-hole query log and top lists";
     };
 
     localLists = {
@@ -92,30 +73,24 @@ in {
         type = nullOr str;
         default = null;
         example = "/home/seyhan/sertchan/stella/lists";
-        description = ''
-          Folder of blocklists on this machine, or null to use none
-
-          Every Pi-hole unit sees the folder read-only, so it may sit in a home that the
-          pihole user cannot enter. Gravity runs again whenever one of the files changes
-        '';
+        description = "Local directory of blocklist files bind-mounted read-only into Pi-hole, or null to disable";
       };
 
       files = mkOption {
         type = listOf str;
         default = [];
         example = ["ads/domains.txt"];
-        description = "Blocklists inside modules.services.pihole.localLists.directory, as paths relative to it";
+        description = "Blocklist paths relative to modules.services.pihole.localLists.directory";
       };
     };
   };
 
   imports = [
     (mkRemovedOptionModule ["modules" "services" "pihole" "upstreams"] ''
-      Removed, because Unbound itself forwards to Cloudflare over DNS over TLS.
+      Removed because Unbound forwards over DoT directly
     '')
     (mkRemovedOptionModule ["modules" "services" "pihole" "blockedNamePort"] ''
-      Removed with the second Unbound, because DNS over TLS to Cloudflare reaches
-      names the ISP blocks without a TCP 53 fallback.
+      Removed with the second Unbound instance
     '')
   ];
 

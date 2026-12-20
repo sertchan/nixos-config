@@ -27,39 +27,33 @@ const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const MAX_SUBJECT: usize = 72;
 const ZERO_SHA: &str = "0000000000000000000000000000000000000000";
 
-const WHY_LEGACY: &str = "This repository builds helper tools in Rust. Shell, C, awk and jq files are not kept in the tree.";
-const WHY_COMMENT: &str = "Code files carry no comments. Put intent into names, option descriptions, error messages or commit subjects.";
-const WHY_SUPPRESS: &str =
-    "Lints are never silenced. Restructure the code until the compiler and clippy pass cleanly.";
+const WHY_LEGACY: &str = "helper tools here are written in rust, not shell/c/awk/jq";
+const WHY_COMMENT: &str = "no comments in code, put context in names, descriptions or commits";
+const WHY_SUPPRESS: &str = "fix the warning instead of silencing it with allow or expect";
 const WHY_MARKER: &str = concat!(
-    "TO",
-    "DO, FIX",
-    "ME, X",
-    "XX and HA",
-    "CK markers leave unowned work in the tree."
+    "no leftover ",
+    "to",
+    "do/fix",
+    "me/x",
+    "xx/ha",
+    "ck markers in code"
 );
-const WHY_WHITESPACE: &str = "Trailing whitespace and CRLF line endings create noisy diffs.";
-const WHY_NEWLINE: &str =
-    "Every non-empty text file ends with one newline so appending lines keeps diffs minimal.";
-const WHY_LARGE: &str = "Large files bloat git history forever.";
-const WHY_FORMAT: &str =
-    "Every subject uses <scope>: <summary> so history can be scanned without opening diffs.";
-const WHY_SCOPE: &str = "Scopes must name a real part of the tree with valid brace syntax.";
-const WHY_CASE: &str =
-    "Commit subjects are entirely lowercase so git log reads as one uniform list.";
-const WHY_WORDS: &str = "Commit subjects avoid filler words and keep wording plain.";
-const WHY_PUNCT: &str =
-    "Commit subjects are a single plain phrase with no trailing period, semicolon or em dash.";
-const WHY_LENGTH: &str = "Subjects over 72 characters wrap in git log and terminals.";
-const WHY_SPACING: &str = "Double or trailing spaces in subjects break clean log formatting.";
-const WHY_BODY: &str =
-    "Commits carry a subject line only; reasons belong in option descriptions or bindings.";
-const WHY_WIP: &str = "Work-in-progress, fixup and squash commits belong folded before pushing.";
-const WHY_MERGE: &str = "History stays linear so bisecting and rollback stay exact.";
-const WHY_SIGNED: &str =
-    "Every commit is GPG signed because signed-upgrade verifies the author's key.";
-const WHY_EMPTY: &str = "Empty commits add noise without changing the system.";
-const WHY_INVENTORY: &str = "Every Rust source file must be listed in nix/flake/checks.nix so clippy checks the whole tree.";
+const WHY_WHITESPACE: &str = "strip trailing whitespace and use LF line endings";
+const WHY_NEWLINE: &str = "end text files with a single newline";
+const WHY_LARGE: &str = "keep large files out of git history";
+const WHY_FORMAT: &str = "use <scope>: <summary> so git log is easy to scan";
+const WHY_SCOPE: &str = "scope must match a real part of the repo";
+const WHY_CASE: &str = "keep commit subjects all lowercase";
+const WHY_WORDS: &str = "skip filler words (the, drop, safe rust)";
+const WHY_PUNCT: &str = "no trailing period, semicolon or em dash in subjects";
+const WHY_LENGTH: &str = "keep commit subjects at 72 chars or less";
+const WHY_SPACING: &str = "no double or trailing spaces in subjects";
+const WHY_BODY: &str = "subject line only, no commit body";
+const WHY_WIP: &str = "squash wip or fixup commits before pushing";
+const WHY_MERGE: &str = "keep git history linear";
+const WHY_SIGNED: &str = "commits must be gpg-signed for signed-upgrade";
+const WHY_EMPTY: &str = "no empty commits";
+const WHY_INVENTORY: &str = "list every .rs file in nix/flake/checks.nix so clippy checks it";
 
 struct Finding {
     rule: &'static str,

@@ -40,20 +40,12 @@ in {
   imports = map (option: mkRenamedOptionModule (prefix ++ ["ownSite" option]) (prefix ++ ["website" option])) ["enable" "port"];
 
   options.modules.services.realityProxy.website = {
-    enable = mkEnableOption ''
-      a small site of this machine for modules.services.realityProxy.endpoint, so
-      clients whose sni is the endpoint borrow a handshake whose name,
-      address and certificate agree
-
-      nginx serves the site with a certificate from Let's Encrypt on a loopback
-      port for Reality and on port 80 for the ACME challenge and a redirect to
-      HTTPS. Port 80 must reach this machine from the internet
-    '';
+    enable = mkEnableOption "local nginx fallback site for realityProxy.endpoint with Let's Encrypt (needs port 80 reachable)";
 
     port = mkOption {
       type = port;
       default = 8443;
-      description = "Loopback port where the site answers TLS for Reality";
+      description = "Loopback TLS port for the fallback site";
     };
   };
 
@@ -61,7 +53,7 @@ in {
     assertions = [
       {
         assertion = site.port != plainPort;
-        message = "modules.services.realityProxy.website.port is ${toString plainPort}, which the site already uses for the ACME challenge. Pick another port";
+        message = "realityProxy.website.port cannot be ${toString plainPort} because port 80 is used for ACME";
       }
     ];
 

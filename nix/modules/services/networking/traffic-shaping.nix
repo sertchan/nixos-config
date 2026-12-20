@@ -45,57 +45,49 @@ in {
   ];
 
   options.modules.services.trafficShaping = {
-    enable = mkEnableOption ''
-      a token bucket on the uplink interface that copies the ISP's upload policer
-      with a margin, with fq under it
-
-      The policer lets a burst through above its rate and then drops what goes
-      over it. A smaller and slower bucket here uses that burst for short
-      uploads, never empties the ISP's bucket, and keeps the queue on this
-      machine, where fq keeps flows apart and paces them without drops
-    '';
+    enable = mkEnableOption "tbf + fq upload shaper to stay under the ISP policer";
 
     interface = mkOption {
       type = str;
       example = "enp6s0";
-      description = "Interface whose outgoing traffic is shaped";
+      description = "Network interface to shape";
     };
 
     uploadKbit = mkOption {
       type = ints.positive;
       example = 19000;
-      description = "Rate the bucket refills at in kbit/s, a little below the rate the line keeps up for minutes";
+      description = "Sustained upload rate in kbit/s (set slightly below your line rate)";
     };
 
     burstBytes = mkOption {
       type = ints.positive;
       example = 2500000;
-      description = "Bucket size in bytes, smaller than the burst the ISP lets through before it starts dropping";
+      description = "Token bucket burst size in bytes";
     };
 
     peakKbit = mkOption {
       type = nullOr ints.positive;
       default = null;
       example = 36000;
-      description = "Highest rate in kbit/s while the bucket holds tokens, or null for single-rate shaping without a peak cap";
+      description = "Optional peak rate in kbit/s while the bucket has tokens, or null for single-rate";
     };
 
     latencyMs = mkOption {
       type = ints.positive;
       default = 300;
-      description = "Maximum milliseconds a packet may wait in the token bucket queue before being dropped";
+      description = "Max queue latency in milliseconds before tbf drops packets";
     };
 
     flowLimit = mkOption {
       type = ints.positive;
       default = 300;
-      description = "Maximum packets held per flow inside the child fq scheduler";
+      description = "Max queued packets per flow in fq";
     };
 
     tcpSmallQueueBytes = mkOption {
       type = nullOr ints.positive;
       default = 256 * 1024;
-      description = "Cap for net.ipv4.tcp_limit_output_bytes while shaping narrow uplinks, or null to keep the kernel default";
+      description = "net.ipv4.tcp_limit_output_bytes cap while shaping, or null for the kernel default";
     };
   };
 
@@ -103,7 +95,7 @@ in {
     assertions = [
       {
         assertion = cfg.peakKbit == null || cfg.peakKbit > cfg.uploadKbit;
-        message = "modules.services.trafficShaping.peakKbit is not above uploadKbit, so the bucket could never be spent faster than it refills. Raise peakKbit or set it to null";
+        message = "trafficShaping.peakKbit must be higher than uploadKbit (or null)";
       }
     ];
 

@@ -36,7 +36,7 @@ in {
   assertions = [
     {
       assertion = wallpapers != [];
-      message = "nix/homes/seyhan/desktop/wallpapers holds no image. Add a jpg, jpeg, png or webp file there or in a subfolder";
+      message = "no wallpaper images found under nix/homes/seyhan/desktop/wallpapers (jpg, jpeg, png or webp)";
     }
   ];
 

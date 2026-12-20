@@ -51,72 +51,60 @@
   };
 in {
   options.modules.services.signedUpgrade = {
-    enable = mkEnableOption "switching to the newest signed commit of the configuration repository";
+    enable = mkEnableOption "auto-upgrades from GPG-signed commits";
 
     repository = mkOption {
       type = str;
-      description = "Git URL of the configuration repository that the service clones as root";
+      description = "Git URL of the config repo";
     };
 
     branch = mkOption {
       type = str;
       default = "main";
-      description = "Branch whose head commit the service builds and switches to";
+      description = "Branch to pull and build";
     };
 
     host = mkOption {
       type = str;
       default = config.networking.hostName;
       defaultText = literalExpression "config.networking.hostName";
-      description = "Attribute under nixosConfigurations that the service builds";
+      description = "nixosConfigurations host attribute to build";
     };
 
     fingerprint = mkOption {
       type = strMatching "[0-9A-F]{40}";
-      description = "Primary key fingerprint that must sign the head commit. Any other signer stops the switch";
+      description = "40-char GPG primary key fingerprint required on HEAD";
     };
 
     key = mkOption {
       type = path;
       default = ./owner.asc;
-      description = "Public key file imported into a temporary keyring to check the signature";
+      description = "Public key file imported into a temp keyring for verification";
     };
 
     switchTimeout = mkOption {
       type = ints.positive;
       default = 300;
-      description = ''
-        Seconds the switch may take before it is stopped and the previous system is restored
-
-        A unit caught in a restart loop holds its start job open, and without a limit the
-        switch waits on it forever and the rollback never runs
-      '';
+      description = "Max seconds to wait for nixos-rebuild switch before killing it and rolling back";
     };
 
     resolverProbe = mkOption {
       type = str;
       default = "example.com";
-      description = ''
-        Domain under which a random name is looked up after the switch, through the
-        system resolver
-
-        Any answer, a missing name included, proves resolution reaches the internet. No
-        answer means the new system could not even fetch its own fix, so the previous one
-        is restored
-      '';
+      description = "Domain queried with a random subdomain after switching (rolls back if DNS stops answering)";
     };
 
     operator = mkOption {
       type = str;
       default = config.modules.system.mainUser;
       defaultText = literalExpression "config.modules.system.mainUser";
-      description = "User that may start the service through polkit without a password. The user cannot pass arguments to it";
+      description = "User allowed to start signed-upgrade via polkit without a password";
     };
 
     dates = mkOption {
       type = str;
       default = "04:40";
-      description = "systemd calendar time of the daily run, so the system follows the signed head without a trigger";
+      description = "systemd OnCalendar schedule for daily upgrade checks";
     };
   };
 
@@ -126,13 +114,13 @@ in {
     assertions = [
       {
         assertion = config.users.users ? ${cfg.operator};
-        message = "modules.services.signedUpgrade.operator names ${cfg.operator}, which is not a user. Set it to an existing user";
+        message = "modules.services.signedUpgrade.operator (${cfg.operator}) does not exist";
       }
     ];
 
     systemd = {
       services.${unit} = {
-        description = "Switch to the newest signed commit of the configuration repository";
+        description = "Upgrade to latest GPG-signed config commit";
         restartIfChanged = false;
         unitConfig.X-StopOnRemoval = false;
         environment = {

@@ -33,7 +33,7 @@ in
     assertions = [
       {
         assertion = zapret2.firewall.configureAutomatically && stellaQueue <= 65535;
-        message = "zapret Stella queue needs services.zapret2.firewall.configureAutomatically set and services.zapret2.firewall.queue below 65534";
+        message = "zapret Stella queue needs services.zapret2.firewall.configureAutomatically = true and queue < 65534";
       }
     ];
 

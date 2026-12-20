@@ -1,5 +1,9 @@
-{lib, ...}: let
-  inherit (lib.modules) mkDefault;
+{
+  inputs ? {},
+  lib,
+  ...
+}: let
+  inherit (lib.modules) mkDefault mkIf;
 in {
   documentation = {
     nixos.enable = false;
@@ -7,7 +11,18 @@ in {
     info.enable = false;
   };
 
-  programs.nix-ld.enable = mkDefault true;
+  programs = {
+    command-not-found.enable = mkDefault false;
+    nix-ld.enable = mkDefault true;
+  };
 
-  services.journald.settings.Journal.SystemMaxUse = "500M";
+  services = {
+    journald.settings.Journal.SystemMaxUse = "500M";
+    speechd.enable = false;
+    userborn.enable = mkDefault true;
+  };
+
+  system.configurationRevision = mkIf (inputs ? self) (mkDefault (inputs.self.shortRev or inputs.self.dirtyShortRev or "dirty"));
+
+  systemd.enableStrictShellChecks = true;
 }

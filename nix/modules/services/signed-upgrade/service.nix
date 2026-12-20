@@ -122,6 +122,7 @@ in {
       services.${unit} = {
         description = "Upgrade to latest GPG-signed config commit";
         restartIfChanged = false;
+        stopIfChanged = false;
         unitConfig.X-StopOnRemoval = false;
         environment = {
           HOME = "/root";

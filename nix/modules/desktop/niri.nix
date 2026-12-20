@@ -38,9 +38,18 @@ in {
     sessionVariables = {NIXOS_OZONE_WL = "1";};
   };
 
-  systemd.tmpfiles.settings."screenshots"."${user.home}/Pictures/Screenshots".d = {
-    mode = "0700";
-    user = user.name;
-    group = config.users.groups.${user.group}.name;
+  systemd = let
+    stopTimeouts = {
+      DefaultTimeoutStopSec = "15s";
+      DefaultTimeoutAbortSec = "15s";
+    };
+  in {
+    settings.Manager = stopTimeouts;
+    user.settings.Manager = stopTimeouts;
+    tmpfiles.settings."screenshots"."${user.home}/Pictures/Screenshots".d = {
+      mode = "0700";
+      user = user.name;
+      group = config.users.groups.${user.group}.name;
+    };
   };
 }

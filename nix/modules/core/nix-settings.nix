@@ -33,6 +33,8 @@ in {
       warn-dirty = false;
       accept-flake-config = false;
       extra-experimental-features = [
+        "auto-allocate-uids"
+        "cgroups"
         "flakes"
         "nix-command"
       ];
@@ -40,11 +42,15 @@ in {
         "root"
         "@wheel"
       ];
+      auto-allocate-uids = true;
+      build-dir = "/var/tmp";
       sandbox = true;
+      use-cgroups = true;
       connect-timeout = 5;
       download-buffer-size = downloadBufferBytes;
       fallback = true;
       http-connections = 50;
+      http3 = true;
       log-lines = 30;
       keep-going = true;
       keep-outputs = true;
@@ -64,6 +70,9 @@ in {
   };
 
   systemd = mkMerge [
+    {
+      services.nix-daemon.serviceConfig.Delegate = true;
+    }
     (mkIf config.programs.nh.clean.enable {
       services.nh-clean.serviceConfig = {
         Nice = 19;

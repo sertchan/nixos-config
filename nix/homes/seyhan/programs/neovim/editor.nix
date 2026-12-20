@@ -1,6 +1,7 @@
 _: {
   programs.neovim = {
     enable = true;
+    defaultEditor = true;
     initLua = ''
       vim.g.mapleader = " "
       vim.g.maplocalleader = " "

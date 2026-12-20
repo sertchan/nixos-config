@@ -30,3 +30,7 @@ These files live here instead of the repo root so the top directory stays clean.
 - `packages.nix` builds nixos-lint, nixos-task, and nixos-eval-stats.
 - `rust.nix` builds every std-only Edition 2024 Rust binary with overflow checks, thin LTO, and strict Clippy flags. It filters each binary with `lib.fileset.toSource` so editing one Rust file or a README does not rebuild unrelated tools.
 - `shell.nix` creates a lightweight `mkShellNoCC` dev shell with all linters, formatters, sops, age, and automatic Git hook installation, and silences noisy Direnv output.
+
+## ARM checks
+
+The Nix unit tests evaluate an AArch64 NixOS system using the exported modules. On x86-64, `nix build --no-link -L .#checks.x86_64-linux.aarch64-rust` cross-compiles the Rust test binaries and runs them under QEMU user emulation. The check shares the Clippy source inventory. Run `nix flake check --all-systems --no-build` to evaluate both platforms without building the entire ARM system.

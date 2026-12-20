@@ -187,6 +187,33 @@ let
       touch "$out"
     '';
 
+  mkArmTests = {
+    pkgs,
+    jsonBins,
+    plainBins,
+  }: let
+    inherit (pkgs.lib.meta) getExe';
+    inherit (pkgs.lib.strings) concatMapStringsSep escapeShellArgs;
+    cross = pkgs.pkgsCross.aarch64-multiplatform;
+    inherit (cross.stdenv) cc;
+    target = cross.stdenv.hostPlatform.config;
+    flags = escapeShellArgs (["--target" target "--edition" edition "-D" "warnings" "-C" "linker=${getExe' cc "${cc.targetPrefix}cc"}"] ++ cfgFlags);
+    run = extern: src: ''
+      echo "${src}"
+      rustc ${flags} --test ${extern} -o tests ${resolveSrc pkgs.lib src}
+      ${getExe' pkgs.qemu_test "qemu-aarch64"} ./tests --test-threads=1
+    '';
+    json = "lib/json.rs";
+  in
+    pkgs.runCommand "check-aarch64-rust" {
+      nativeBuildInputs = [cross.buildPackages.rustc cc];
+    } ''
+      rustc ${flags} --crate-type rlib --crate-name nixos_json -o libnixos_json.rlib ${resolveSrc pkgs.lib json}
+      ${concatMapStringsSep "\n" (run "--extern nixos_json=libnixos_json.rlib") jsonBins}
+      ${concatMapStringsSep "\n" (run "") ([json] ++ plainBins)}
+      touch "$out"
+    '';
+
   mkRustClippy = {
     pkgs,
     name,
@@ -217,5 +244,5 @@ let
       touch "$out"
     '';
 in {
-  inherit edition rustRoot jsonSrc lintSrc moduleSources cfgFlags clippyFlags mkJsonLib mkRustTool mkRustTest mkRustClippy;
+  inherit edition rustRoot jsonSrc lintSrc moduleSources cfgFlags clippyFlags mkJsonLib mkRustTool mkRustTest mkRustClippy mkArmTests;
 }

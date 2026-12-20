@@ -306,7 +306,12 @@
       touch "$out"
     '';
 
+  armSystem = "aarch64-linux";
   nixUnitTests = {
+    testArmHost = {
+      expr = (externalConsumer armSystem).config.system.build.toplevel.system;
+      expected = armSystem;
+    };
     testFleetMatchesManagedHosts = {
       expr = attrNames fleetInventory;
       expected = managedHosts;
@@ -337,40 +342,41 @@
     };
   };
 
-  externalConsumer = inputs.nixpkgs.lib.nixosSystem {
-    modules = [
-      self.nixosModules.default
-      {
-        nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
-        boot.loader.grub.enable = false;
-        fileSystems."/" = {
-          device = "/dev/vda1";
-          fsType = "ext4";
-        };
-        system.stateVersion = inputs.nixpkgs.lib.trivial.release;
-        modules = {
-          device.wiredInterface = "eth0";
-          system.mainUser = "ops";
-          services = {
-            realityProxy = {
-              enable = true;
-              endpoint = "edge.example.com";
-              users.client = {};
-            };
-            trafficShaping = {
-              enable = true;
-              interface = "eth0";
-              uploadKbit = 50000;
-              burstBytes = 2500000;
-            };
-            wireshark.enable = true;
+  externalConsumer = system:
+    inputs.nixpkgs.lib.nixosSystem {
+      modules = [
+        self.nixosModules.default
+        {
+          nixpkgs.hostPlatform = system;
+          boot.loader.grub.enable = false;
+          fileSystems."/" = {
+            device = "/dev/vda1";
+            fsType = "ext4";
           };
-        };
-      }
-    ];
-  };
+          system.stateVersion = inputs.nixpkgs.lib.trivial.release;
+          modules = {
+            device.wiredInterface = "eth0";
+            system.mainUser = "ops";
+            services = {
+              realityProxy = {
+                enable = true;
+                endpoint = "edge.example.com";
+                users.client = {};
+              };
+              trafficShaping = {
+                enable = true;
+                interface = "eth0";
+                uploadKbit = 50000;
+                burstBytes = 2500000;
+              };
+              wireshark.enable = true;
+            };
+          };
+        }
+      ];
+    };
 
-  externalConfig = externalConsumer.config;
+  externalConfig = (externalConsumer pkgs.stdenv.hostPlatform.system).config;
   externalProxy = externalConfig.modules.services.realityProxy;
   externalErrors =
     (map (a: a.message) (filter (a: !a.assertion) externalConfig.assertions))
@@ -450,5 +456,12 @@ in
       fi
     '';
     t3code-usage = mkCheck "t3code-usage" [pkgs.nodejs_26] "node --test ${self}/nix/homes/seyhan/programs/t3code/usage.test.mjs";
+  }
+  // optionalAttrs pkgs.stdenv.hostPlatform.isx86_64 {
+    aarch64-rust = rust.mkArmTests {
+      inherit pkgs;
+      jsonBins = jsonBinSources;
+      plainBins = plainBinSources;
+    };
   }
   // mergeAttrsList (mapAttrsToList hostChecks sameArchHosts)

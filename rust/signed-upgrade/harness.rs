@@ -373,6 +373,40 @@ fn run_suite() -> Result<(), String> {
         &out,
     )?;
 
+    let deployed = suite.state.join("deployed");
+    let before = suite.log();
+    for invalid in [b"".as_slice(), b"HEAD", b"\xff", b"1234\n5678"] {
+        fs::write(&deployed, invalid).map_err(|err| err.to_string())?;
+        let (ok, out) = suite.run_upgrade()?;
+        expect_eq(
+            &false,
+            &ok,
+            "invalid deployment state stops the upgrade",
+            &out,
+        )?;
+    }
+    fs::remove_file(&deployed).map_err(|err| err.to_string())?;
+    symlink("missing", &deployed).map_err(|err| err.to_string())?;
+    let (ok, out) = suite.run_upgrade()?;
+    expect_eq(
+        &false,
+        &ok,
+        "a dangling deployment symlink is refused",
+        &out,
+    )?;
+    fs::remove_file(&deployed).map_err(|err| err.to_string())?;
+    fs::create_dir(&deployed).map_err(|err| err.to_string())?;
+    let (ok, out) = suite.run_upgrade()?;
+    expect_eq(&false, &ok, "a deployment directory is refused", &out)?;
+    expect_eq(
+        &before,
+        &suite.log(),
+        "invalid state never reaches the builder",
+        &out,
+    )?;
+    fs::remove_dir(&deployed).map_err(|err| err.to_string())?;
+    fs::write(&deployed, format!("{first}\n")).map_err(|err| err.to_string())?;
+
     suite.commit("two", &suite.owner_fpr, &suite.owner_home, "--no-gpg-sign")?;
     let (ok, out) = suite.run_upgrade()?;
     expect_eq(&false, &ok, "an unsigned head is refused", &out)?;

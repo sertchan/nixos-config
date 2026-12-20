@@ -284,6 +284,24 @@ fn restore(cfg: &Config, before: &Path, reason: &str) -> ! {
     process::exit(1);
 }
 
+fn read_deployed(path: &Path) -> Result<Option<String>, String> {
+    let failure = |err| format!("cannot read {}: {err}", path.display());
+    match fs::symlink_metadata(path) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(failure(err)),
+        Ok(meta) if !meta.is_file() => {
+            return Err(format!("expected a regular file at {}", path.display()));
+        }
+        Ok(_) => {}
+    }
+    let raw = fs::read_to_string(path).map_err(failure)?;
+    let rev = raw.strip_suffix('\n').unwrap_or(&raw);
+    if !matches!(rev.len(), 40 | 64) || !rev.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(format!("invalid deployed commit in {}", path.display()));
+    }
+    Ok(Some(rev.to_owned()))
+}
+
 fn write_deployed_atomic(path: &Path, rev: &str) -> std::io::Result<()> {
     let tmp = PathBuf::from(format!("{}.tmp", path.display()));
     if let Ok(meta) = fs::symlink_metadata(&tmp) {
@@ -369,6 +387,7 @@ fn run(cfg: &Config) -> Result<(), String> {
         ));
     }
     let deployed = cfg.state_dir.join("deployed");
+    let previous = read_deployed(&deployed)?;
     let repo_str = repository.to_string_lossy().into_owned();
 
     if repository.join(".git").is_dir() {
@@ -492,33 +511,30 @@ fn run(cfg: &Config) -> Result<(), String> {
         ));
     }
 
-    if let Ok(last_raw) = fs::read_to_string(&deployed) {
-        let last = last_raw.trim();
-        if !last.is_empty() {
-            if last == rev {
-                println!("already on {rev}");
-                return Ok(());
-            }
-            let ancestor = cmd(cfg, "git")
-                .args([
-                    "-C",
-                    &repo_str,
-                    "-c",
-                    "core.hooksPath=/dev/null",
-                    "-c",
-                    "core.fsmonitor=false",
-                    "merge-base",
-                    "--is-ancestor",
-                    last,
-                    &rev,
-                ])
-                .status()
-                .is_ok_and(|s| s.success());
-            if !ancestor {
-                return Err(format!(
-                    "refusing {rev}: it does not descend from the deployed {last}"
-                ));
-            }
+    if let Some(last) = previous.as_deref() {
+        if last == rev {
+            println!("already on {rev}");
+            return Ok(());
+        }
+        let ancestor = cmd(cfg, "git")
+            .args([
+                "-C",
+                &repo_str,
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "core.fsmonitor=false",
+                "merge-base",
+                "--is-ancestor",
+                last,
+                &rev,
+            ])
+            .status()
+            .is_ok_and(|s| s.success());
+        if !ancestor {
+            return Err(format!(
+                "refusing {rev}: it does not descend from the deployed {last}"
+            ));
         }
     }
 

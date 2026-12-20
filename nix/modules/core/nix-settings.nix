@@ -21,7 +21,7 @@ in {
     channel.enable = false;
     daemonCPUSchedPolicy = "batch";
     daemonIOSchedClass = "idle";
-    extraOptions = "!include /var/lib/secrets/nix-access-tokens.conf";
+    extraOptions = "!include /etc/nix/access-tokens.conf";
 
     registry = optionalAttrs (inputs ? self) {
       nixos-config.flake = inputs.self;
@@ -74,7 +74,10 @@ in {
       timers.nh-clean.timerConfig.RandomizedDelaySec = "30min";
     })
     (mkIf (!config.nix.channel.enable) {
-      tmpfiles.settings."10-nix-channels"."/root/.nix-defexpr/channels".R = {};
+      tmpfiles.settings."10-nix-channels" = {
+        "/root/.nix-defexpr/channels".R = {};
+        "/nix/var/nix/profiles/per-user/root/channels*".R = {};
+      };
     })
   ];
 

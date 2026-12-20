@@ -82,6 +82,12 @@
     ];
   };
 
+  wireshark = {
+    imports = [
+      (modulePath + /services/networking/wireshark.nix)
+    ];
+  };
+
   default = {
     imports = [
       cloud
@@ -95,6 +101,7 @@
       stella
       trafficShaping
       turkTelekom
+      wireshark
       zapret
     ];
   };
@@ -112,6 +119,7 @@ in {
     stella
     trafficShaping
     turkTelekom
+    wireshark
     zapret
     ;
 }

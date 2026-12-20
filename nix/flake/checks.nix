@@ -363,6 +363,7 @@
               uploadKbit = 50000;
               burstBytes = 2500000;
             };
+            wireshark.enable = true;
           };
         };
       }
@@ -379,6 +380,9 @@
     ]
     ++ optionals (externalProxy.website.title != externalProxy.endpoint) [
       "expected fallback page title to match the public endpoint"
+    ]
+    ++ optionals (!(self.nixosModules ? wireshark && externalConfig.programs.wireshark.enable)) [
+      "expected both standalone and bundled Wireshark exports"
     ]
     ++ optionals (!(externalConfig.systemd.services ? traffic-shaping)) [
       "expected exported trafficShaping module to define traffic-shaping service"

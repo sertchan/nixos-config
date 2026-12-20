@@ -15,3 +15,9 @@ Built by the flake hooks, packages, and formatter modules under `nix/flake/`.
 - [nixos-lint](lint/) checks source files, Git history, Rust source coverage, and the age of locked inputs. The Git hooks and flake checks use the same binary.
 - `eval-stats.rs` runs `nix eval` with `NIX_SHOW_STATS=1` to print wall time, CPU time, GC fraction, heap size, and thunk counts, or compares two saved JSON snapshots (`eval-stats compare before.json after.json`).
 - `task.rs` backs the `nix run` workflow apps (build, check, history, outdated, repl, upgrade).
+
+## Evaluation regressions
+
+Run `nix run .#eval-stats -- check` at the repository root to compare the current working tree with the local HEAD commit. To compare other revisions or hosts, pass two flake attributes ending in `.drvPath`, baseline first.
+
+The check alternates three uncached evaluations of each version. It compares medians and exits with an error if CPU time rises by more than 20%, total allocated bytes by more than 10%, or thunk count by more than 10%. Missing or invalid measurements also fail the check. Run this separately from parallel builds to reduce timing noise.

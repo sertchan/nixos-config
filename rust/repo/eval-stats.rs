@@ -154,7 +154,9 @@ fn temp_stats_path() -> PathBuf {
     ))
 }
 
-fn run_measure(attr: &str, save_to: Option<&Path>) -> Result<(), String> {
+type Metrics = BTreeMap<String, f64>;
+
+fn measure(attr: &str, save_to: Option<&Path>) -> Result<(Metrics, f64), String> {
     let stats_path = match save_to {
         Some(path) => path.to_path_buf(),
         None => temp_stats_path(),
@@ -163,7 +165,7 @@ fn run_measure(attr: &str, save_to: Option<&Path>) -> Result<(), String> {
     let status = Command::new(NIX_BIN)
         .env("NIX_SHOW_STATS", "1")
         .env("NIX_SHOW_STATS_PATH", &stats_path)
-        .args(["eval", "--raw", attr])
+        .args(["eval", "--no-eval-cache", "--raw", attr])
         .stdout(std::process::Stdio::null())
         .status()
         .map_err(|err| format!("failed to run nix eval: {err}"))?;
@@ -182,9 +184,64 @@ fn run_measure(attr: &str, save_to: Option<&Path>) -> Result<(), String> {
         let _ = fs::remove_file(&stats_path);
     }
 
-    let metrics = parse_stats(&raw)?;
+    Ok((parse_stats(&raw)?, wall))
+}
+
+fn run_measure(attr: &str, save_to: Option<&Path>) -> Result<(), String> {
+    let (metrics, wall) = measure(attr, save_to)?;
     print!("{}", render_summary(attr, wall, &metrics));
     Ok(())
+}
+
+const BUDGETS: [(&str, f64); 3] = [
+    ("cpuTime", 20.0),
+    ("gc.totalBytes", 10.0),
+    ("nrThunks", 10.0),
+];
+
+fn median(samples: &[Metrics; 3], key: &str) -> Result<f64, String> {
+    let mut values = [0.0; 3];
+    for (value, sample) in values.iter_mut().zip(samples) {
+        *value = sample
+            .get(key)
+            .copied()
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .ok_or_else(|| format!("missing or invalid metric {key}"))?;
+    }
+    values.sort_by(f64::total_cmp);
+    Ok(values[1])
+}
+
+fn check_samples(before: &[Metrics; 3], after: &[Metrics; 3]) -> Result<(), String> {
+    let mut exceeded = Vec::new();
+    for (key, limit) in BUDGETS {
+        let base = median(before, key)?;
+        let current = median(after, key)?;
+        println!(
+            "{key}: {} -> {} ({}, limit +{limit:.2}%)",
+            format_value(key, base),
+            format_value(key, current),
+            format_delta(base, current)
+        );
+        if (current - base) * 100.0 > base * limit {
+            exceeded.push(key);
+        }
+    }
+    if exceeded.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("regression in {}", exceeded.join(", ")))
+    }
+}
+
+fn run_check(baseline: &str, candidate: &str) -> Result<(), String> {
+    let mut before = [Metrics::new(), Metrics::new(), Metrics::new()];
+    let mut after = before.clone();
+    for (base, current) in before.iter_mut().zip(&mut after) {
+        *base = measure(baseline, None)?.0;
+        *current = measure(candidate, None)?.0;
+    }
+    check_samples(&before, &after)
 }
 
 fn run_compare(before_path: &Path, after_path: &Path) -> Result<(), String> {
@@ -199,7 +256,7 @@ fn run_compare(before_path: &Path, after_path: &Path) -> Result<(), String> {
 }
 
 fn usage() -> &'static str {
-    "usage:\n  nixos-eval-stats [--out <file>] [flake-attr]\n  nixos-eval-stats compare <before.json> <after.json>\n"
+    "usage:\n  nixos-eval-stats [--out <file>] [flake-attr]\n  nixos-eval-stats compare <before.json> <after.json>\n  nixos-eval-stats check [baseline-attr candidate-attr]\n"
 }
 
 fn main() -> ExitCode {
@@ -209,6 +266,14 @@ fn main() -> ExitCode {
             print!("{}", usage());
             Ok(())
         }
+        Some("check") => match &args[1..] {
+            [] => run_check(
+                &DEFAULT_ATTR.replacen(".#", "git+file:.?ref=HEAD#", 1),
+                DEFAULT_ATTR,
+            ),
+            [baseline, candidate] => run_check(baseline, candidate),
+            _ => Err(usage().to_owned()),
+        },
         Some("compare") => {
             if args.len() == 3 {
                 run_compare(Path::new(&args[1]), Path::new(&args[2]))
@@ -261,6 +326,23 @@ mod tests {
         assert!(table.contains("time.cpu"));
         assert!(table.contains("-20.00%"));
         assert!(table.contains("80.00 MiB"));
+    }
+
+    #[test]
+    fn regression_check_uses_medians_and_requires_complete_samples() {
+        let before = std::array::from_fn(|_| {
+            Metrics::from_iter(BUDGETS.map(|(k, _)| (k.to_owned(), 100.0)))
+        });
+        for (key, limit) in BUDGETS {
+            let mut after = before.clone();
+            after[0].insert(key.to_owned(), 1000.0);
+            after[1].insert(key.to_owned(), 100.0 + limit);
+            assert!(check_samples(&before, &after).is_ok());
+            after[1].insert(key.to_owned(), 101.0 + limit);
+            assert!(check_samples(&before, &after).is_err());
+            after[1].remove(key);
+            assert!(check_samples(&before, &after).is_err());
+        }
     }
 
     #[test]

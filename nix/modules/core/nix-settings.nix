@@ -1,9 +1,11 @@
 {
   config,
+  inputs ? {},
   lib,
   ...
 }: let
-  inherit (lib.modules) mkDefault;
+  inherit (lib.attrsets) optionalAttrs;
+  inherit (lib.modules) mkDefault mkIf;
 
   sys = config.modules.system;
   mib = 1024 * 1024;
@@ -16,6 +18,10 @@ in {
     channel.enable = false;
     daemonCPUSchedPolicy = "batch";
     daemonIOSchedClass = "idle";
+
+    registry = optionalAttrs (inputs ? self) {
+      nixos-config.flake = inputs.self;
+    };
 
     settings = {
       use-xdg-base-directories = true;
@@ -47,14 +53,6 @@ in {
       ];
     };
 
-    gc = {
-      automatic = true;
-      options = "--delete-older-than 3d";
-      persistent = true;
-      randomizedDelaySec = "30min";
-      dates = "daily";
-    };
-
     optimise = {
       automatic = true;
       dates = ["weekly"];
@@ -63,14 +61,23 @@ in {
 
   nixpkgs.config.allowUnfree = true;
 
-  systemd.services.nix-gc.serviceConfig = {
-    Nice = 19;
-    CPUSchedulingPolicy = "idle";
-    IOSchedulingClass = "idle";
+  systemd = mkIf config.programs.nh.clean.enable {
+    services.nh-clean.serviceConfig = {
+      Nice = 19;
+      CPUSchedulingPolicy = "idle";
+      IOSchedulingClass = "idle";
+    };
+
+    timers.nh-clean.timerConfig.RandomizedDelaySec = "30min";
   };
 
   programs.nh = {
     enable = true;
     flake = mkDefault "${config.users.users.${sys.mainUser}.home}/sertchan/nixos-config";
+    clean = {
+      enable = mkDefault true;
+      dates = mkDefault "daily";
+      extraArgs = mkDefault "--keep 5 --keep-since 3d";
+    };
   };
 }

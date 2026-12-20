@@ -4,11 +4,10 @@
   rust,
   ...
 }: let
-  inherit (builtins) pathExists;
-  inherit (lib.attrsets) optionalAttrs;
+  inherit (builtins) filter pathExists;
+  inherit (lib.attrsets) genAttrs;
 
-  user = config.modules.system.mainUser;
-  userDir = ./. + "/${user}";
+  homeUsers = filter (user: pathExists (./. + "/${user}")) config.modules.system.users;
 in {
   home-manager = {
     verbose = true;
@@ -17,6 +16,6 @@ in {
     extraSpecialArgs = {inherit rust;};
     backupFileExtension = "backup";
     sharedModules = [{programs.home-manager.enable = true;}];
-    users = optionalAttrs (pathExists userDir) {${user} = userDir;};
+    users = genAttrs homeUsers (user: ./. + "/${user}");
   };
 }

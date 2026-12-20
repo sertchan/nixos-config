@@ -40,6 +40,12 @@
     (modulePath + /services/networking/zapret)
   ];
 
+  headless = {
+    imports = [
+      (modulePath + /profiles/headless.nix)
+    ];
+  };
+
   turkTelekom = {
     imports = [
       zapret
@@ -50,6 +56,7 @@
 
   default = {
     imports = [
+      headless
       pihole
       realityProxy
       signedUpgrade
@@ -62,6 +69,7 @@
 in {
   inherit
     default
+    headless
     pihole
     realityProxy
     signedUpgrade

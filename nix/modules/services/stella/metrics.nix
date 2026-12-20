@@ -18,10 +18,13 @@
   multiUser = "multi-user.target";
   tmpfilesUnit = "systemd-tmpfiles-setup.service";
   perfSyscallFilter = ["@system-service" "perf_event_open" "~@privileged"];
-  rootDir = {
-    mode = "0755";
+  raplUser = "hostmetrics-rapl";
+  metricsGroup = "hostmetrics";
+  powercapGroup = "powercap";
+  sharedMetricsDir = {
+    mode = "0775";
     user = "root";
-    group = "root";
+    group = config.users.groups.${metricsGroup}.name;
   };
 
   commonHardening = {
@@ -105,10 +108,33 @@ in {
     };
 
   config = mkIf cfg.enable {
+    users = {
+      groups = {
+        ${metricsGroup} = {};
+        ${powercapGroup} = {};
+      };
+      users.${raplUser} = {
+        isSystemUser = true;
+        group = config.users.groups.${metricsGroup}.name;
+        extraGroups = [config.users.groups.${powercapGroup}.name];
+        description = "Stella RAPL metrics exporter";
+        shell = getExe' pkgs.shadow "nologin";
+      };
+    };
+
+    services.udev.extraRules = ''
+      ACTION=="add|change", SUBSYSTEM=="powercap", RUN+="${getExe' pkgs.coreutils "chgrp"} ${config.users.groups.${powercapGroup}.name} /sys%p/energy_uj", RUN+="${getExe' pkgs.coreutils "chmod"} g+r /sys%p/energy_uj"
+    '';
+
     systemd = {
       tmpfiles.settings = {
-        "10-stella-metrics".${metricsDir}.d = rootDir;
-        "10-hostmetrics".${hostmetricsDir}.d = rootDir;
+        "10-stella-metrics".${metricsDir}.d = sharedMetricsDir;
+        "10-hostmetrics".${hostmetricsDir}.d = sharedMetricsDir;
+        "10-powercap"."/sys/class/powercap/intel-rapl*/energy_uj".z = {
+          mode = "0440";
+          user = "root";
+          group = config.users.groups.${powercapGroup}.name;
+        };
       };
 
       services = {
@@ -162,6 +188,9 @@ in {
           serviceConfig =
             commonHardening
             // {
+              User = config.users.users.${raplUser}.name;
+              Group = config.users.groups.${metricsGroup}.name;
+              SupplementaryGroups = [config.users.groups.${powercapGroup}.name];
               Restart = "always";
               RestartSec = 5;
               ReadWritePaths = [metricsDir hostmetricsDir];

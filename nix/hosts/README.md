@@ -1,8 +1,9 @@
 # nix/hosts
 
 ```nix
-./default.nix  # machine list, only place that pulls from nix/modules
+./default.nix  # machine registry, only place that pulls from nix/modules
+./mk-host.nix  # shared host builder (readOnlyPkgs, hostname, auto host folder)
 ./arda-nirvana # my laptop: hardware scan, power limits and enabled services
 ```
 
-to add another box, make a folder here with its hardware facts and list the layers it needs in `default.nix`
+to add another box, make a folder here with its hardware facts and add a `mkHost` call in `default.nix`

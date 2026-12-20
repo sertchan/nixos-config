@@ -29,7 +29,10 @@ in {
     };
     kernelModules = ["kvm-intel"];
     kernelParams = ["mem_sleep_default=deep" "video=eDP-1:d"];
-    tmp.useTmpfs = true;
+    tmp = {
+      useTmpfs = true;
+      tmpfsHugeMemoryPages = "within_size";
+    };
   };
 
   services = {
@@ -80,6 +83,5 @@ in {
     '';
   };
 
-  nixpkgs.hostPlatform = mkDefault "x86_64-linux";
   hardware.cpu.intel.updateMicrocode = mkDefault config.hardware.enableRedistributableFirmware;
 }

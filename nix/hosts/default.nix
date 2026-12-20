@@ -1,8 +1,12 @@
 {
   inputs,
+  freePkgsFor,
+  pkgsFor,
   rust,
 }: let
-  inherit (inputs.nixpkgs.lib) nixosSystem;
+  inherit (builtins) attrValues;
+
+  mkHost = import ./mk-host.nix {inherit inputs freePkgsFor pkgsFor rust;};
 
   modulePath = ../modules;
 
@@ -13,19 +17,20 @@
     (modulePath + /core)
   ];
 
-  services = [
-    (modulePath + /services/signed-upgrade)
-    (modulePath + /services/stella)
-    (modulePath + /services/networking/pihole)
-    (modulePath + /services/networking/wireshark.nix)
-    (modulePath + /services/networking/zapret)
-    (modulePath + /services/networking/reality-proxy)
-    (modulePath + /services/networking/traffic-shaping.nix)
-  ];
+  services = {
+    pihole = modulePath + /services/networking/pihole;
+    realityProxy = modulePath + /services/networking/reality-proxy;
+    signedUpgrade = modulePath + /services/signed-upgrade;
+    stella = modulePath + /services/stella;
+    trafficShaping = modulePath + /services/networking/traffic-shaping.nix;
+    wireshark = modulePath + /services/networking/wireshark.nix;
+    zapret = modulePath + /services/networking/zapret;
+  };
 
-  profiles = [
-    (modulePath + /profiles/isp/turk-telekom.nix)
-  ];
+  profiles = {
+    headless = modulePath + /profiles/headless.nix;
+    turkTelekom = modulePath + /profiles/isp/turk-telekom.nix;
+  };
 
   desktop = [
     inputs.home-manager.nixosModules.home-manager
@@ -38,17 +43,17 @@
     intelWifi = modulePath + /hardware/intel-wifi.nix;
   };
 in {
-  arda-nirvana = nixosSystem {
-    specialArgs = {inherit inputs rust;};
-    modules =
+  arda-nirvana = mkHost "arda-nirvana" {
+    allowUnfree = true;
+    layers = [
       core
-      ++ services
-      ++ profiles
-      ++ desktop
-      ++ [
+      (attrValues services)
+      [profiles.turkTelekom]
+      desktop
+      [
         hardware.intelGpu
         hardware.intelWifi
-        ./arda-nirvana
-      ];
+      ]
+    ];
   };
 }

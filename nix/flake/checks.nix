@@ -3,11 +3,13 @@
   pkgs,
   rust,
 }: let
-  inherit (builtins) attrValues concatLists elem filter isInt length;
+  inherit (builtins) attrNames attrValues concatLists elem filter isAttrs isInt isList length toJSON;
   inherit (pkgs.lib.attrsets) filterAttrs mapAttrs mapAttrsToList mergeAttrsList optionalAttrs;
+  inherit (pkgs.lib.debug) runTests;
   inherit (pkgs.lib.lists) groupBy optionals;
   inherit (pkgs.lib.meta) getExe;
-  inherit (pkgs.lib.strings) concatLines concatStringsSep hasSuffix;
+  inherit (pkgs.lib.strings) concatLines concatStringsSep escapeShellArg hasSuffix;
+  inherit (pkgs.lib.trivial) importTOML;
 
   inherit (inputs) self;
 
@@ -40,6 +42,7 @@
     "networking/pihole/lists.rs"
     "networking/reality-proxy/harness.rs"
     "networking/reality-proxy/reality-link.rs"
+    "repo/eval-stats.rs"
     "repo/lint.rs"
     "stella/nvme.rs"
   ];
@@ -164,12 +167,17 @@
   standaloneVps = inputs.nixpkgs.lib.nixosSystem {
     specialArgs = {inherit inputs rust;};
     modules = [
+      inputs.sops-nix.nixosModules.sops
       (self + "/nix/modules/options/device.nix")
+      (self + "/nix/modules/options/fleet.nix")
       (self + "/nix/modules/options/system.nix")
       (self + "/nix/modules/options/style.nix")
       (self + "/nix/modules/core")
+      (self + "/nix/modules/services/networking/openssh.nix")
       (self + "/nix/modules/services/networking/zapret")
       (self + "/nix/modules/services/networking/reality-proxy")
+      (self + "/nix/modules/services/secrets.nix")
+      (self + "/nix/modules/profiles/cloud.nix")
       (self + "/nix/modules/profiles/headless.nix")
       (self + "/nix/modules/profiles/isp/turk-telekom.nix")
       {
@@ -181,15 +189,32 @@
         system.stateVersion = inputs.nixpkgs.lib.trivial.release;
         networking.networkmanager.enable = false;
         modules = {
-          profiles.headless.enable = true;
+          profiles = {
+            cloud.enable = true;
+            headless.enable = true;
+          };
           system = {
+            emulation.enable = true;
             mainUser = "admin";
             users = ["admin" "viewer"];
           };
-          services.realityProxy = {
-            enable = true;
-            endpoint = "vps.example.com";
-            users.client = {};
+          services = {
+            openssh = {
+              enable = true;
+              fail2ban.webJails.app = {
+                unit = "app";
+                regexes = [
+                  "^fail1 <HOST>$"
+                  "^fail2 <HOST>$"
+                ];
+              };
+            };
+            realityProxy = {
+              enable = true;
+              endpoint = "vps.example.com";
+              users.client = {};
+            };
+            secrets.enable = true;
           };
         };
       }
@@ -223,7 +248,93 @@
     ]
     ++ optionals (vpsConfig.nixpkgs.config.allowUnfree or false) [
       "expected headless VPS to keep nixpkgs.config.allowUnfree disabled"
+    ]
+    ++ optionals vpsConfig.hardware.enableRedistributableFirmware [
+      "expected cloud profile to disable redistributable firmware"
+    ]
+    ++ optionals (!vpsConfig.services.openssh.startWhenNeeded) [
+      "expected hardened openssh to enable socket activation"
+    ]
+    ++ optionals (!vpsConfig.services.fail2ban.enable) [
+      "expected hardened openssh to enable fail2ban by default"
+    ]
+    ++ optionals (vpsConfig.boot.binfmt.emulatedSystems == []) [
+      "expected emulation module to populate boot.binfmt.emulatedSystems"
+    ]
+    ++ optionals (vpsConfig.nix.registry != {}) [
+      "expected headless profile to clear nix.registry"
     ];
+
+  fleetInventory = importTOML (self + "/nix/systems/fleet.toml");
+  managedHosts = attrNames (filterAttrs (_: nixos: nixos.config ? modules) self.nixosConfigurations);
+
+  mkNixUnitTest = name: tests: let
+    results = runTests tests;
+    formatValue = value:
+      if isAttrs value || isList value
+      then toJSON value
+      else toString value;
+    renderFailure = res:
+      pkgs.runCommandLocal "nix-test-${res.name}-diff" {
+        nativeBuildInputs = [pkgs.deepdiff];
+        expected = formatValue res.expected;
+        actual = formatValue res.result;
+        __structuredAttrs = true;
+        strictDeps = true;
+      } ''
+        printf '%s\n' "$expected" > expected.txt
+        printf '%s\n' "$actual" > actual.txt
+        {
+          printf 'FAIL %s\n' ${escapeShellArg res.name}
+          deep diff expected.txt actual.txt || true
+        } > "$out"
+      '';
+    failures = map renderFailure results;
+  in
+    pkgs.runCommandLocal "check-${name}" {
+      inherit failures;
+      __structuredAttrs = true;
+      strictDeps = true;
+    } ''
+      if [ "''${#failures[@]}" -gt 0 ]; then
+        for file in "''${failures[@]}"; do
+          cat "$file" >&2
+        done
+        exit 1
+      fi
+      touch "$out"
+    '';
+
+  nixUnitTests = {
+    testFleetMatchesManagedHosts = {
+      expr = attrNames fleetInventory;
+      expected = managedHosts;
+    };
+    testQuicWebJailFormatsMultilineRegex = {
+      expr = {
+        inherit (vpsConfig.services.fail2ban.jails.app.filter.Definition) failregex;
+        inherit (vpsConfig.services.fail2ban.jails.app.settings) journalmatch port protocol;
+      };
+      expected = {
+        failregex = "^fail1 <HOST>$\n    ^fail2 <HOST>$";
+        journalmatch = "_SYSTEMD_UNIT=app.service";
+        port = "http,https";
+        protocol = "tcp,udp";
+      };
+    };
+    testInstallerIsoKeepsPerlOutOfSystem = {
+      expr = {
+        inherit (self.nixosConfigurations.installer.config.services.userborn) enable;
+        overlay = self.nixosConfigurations.installer.config.system.etc.overlay.enable;
+        switchable = self.nixosConfigurations.installer.config.system.switch.enable;
+      };
+      expected = {
+        enable = true;
+        overlay = true;
+        switchable = false;
+      };
+    };
+  };
 
   externalConsumer = inputs.nixpkgs.lib.nixosSystem {
     modules = [
@@ -271,8 +382,11 @@ in
   {
     formatting = mkCheck "formatting" [pkgs.alejandra] "alejandra --check ${self}";
     lua-formatting = mkCheck "lua-formatting" [pkgs.stylua] "stylua --check ${self}";
+    toml-formatting = mkCheck "toml-formatting" [pkgs.taplo] "taplo fmt --check ${self}";
     rust-formatting = mkCheck "rust-formatting" [pkgs.rustfmt] "${getExe lintBin} rust-fmt ${self}/rust ${rust.edition}";
     rust-clippy = mkCheck "rust-clippy" [pkgs.clippy pkgs.gcc pkgs.rustc] "${getExe lintBin} rust-clippy ${self}/rust ${clippyManifest}";
+    nix-unit-tests = mkNixUnitTest "nix-unit-tests" nixUnitTests;
+    nixos-eval-stats = mkJsonRustTest "nixos-eval-stats" "repo/eval-stats.rs";
     nixos-json = mkRustTest "nixos-json" "lib/json.rs";
     nixos-lint = mkJsonRustTest "nixos-lint" "repo/lint.rs";
     nixos-task = mkRustTest "nixos-task" "repo/task.rs";

@@ -9,17 +9,22 @@
 in
   pkgs.mkShellNoCC {
     name = "nixos-config";
+    env.DIRENV_LOG_FORMAT = "";
     packages = [
+      pkgs.age
       pkgs.alejandra
       pkgs.clippy
       pkgs.deadnix
       pkgs.gitleaks
       pkgs.rustfmt
+      pkgs.sops
       pkgs.statix
       pkgs.stylua
+      pkgs.taplo
       pkgs.treefmt
       pkgs.typos
       lint
+      packages.nixos-eval-stats
       packages.nixos-task
       preCommit
       commitMsg

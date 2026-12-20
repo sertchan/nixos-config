@@ -2,10 +2,15 @@ let
   edition = "2024";
   rustRoot = ../../rust;
   jsonSrc = rustRoot + "/lib/json.rs";
-  resolveSrc = src:
+  resolveSrc = lib: src:
     if builtins.isPath src
     then src
-    else rustRoot + "/${src}";
+    else let
+      filtered = lib.fileset.toSource {
+        root = rustRoot;
+        fileset = rustRoot + "/${src}";
+      };
+    in "${filtered}/${src}";
 
   cfgFlags = [
     "--check-cfg"
@@ -85,12 +90,14 @@ let
     "clippy::wildcard_imports"
   ];
 
-  mkJsonLib = pkgs:
+  mkJsonLib = pkgs: let
+    src = resolveSrc pkgs.lib "lib/json.rs";
+  in
     pkgs.runCommandLocal "nixos-json-rlib" {
       nativeBuildInputs = [pkgs.gcc pkgs.rustc];
     } ''
       mkdir -p "$out/lib"
-      rustc --crate-type rlib --crate-name nixos_json -O -D warnings -C overflow-checks=on --edition ${edition} -o "$out/lib/libnixos_json.rlib" ${jsonSrc}
+      rustc --crate-type rlib --crate-name nixos_json -O -D warnings -C overflow-checks=on --edition ${edition} -o "$out/lib/libnixos_json.rlib" ${src}
     '';
 
   jsonFlags = pkgs: useJson:
@@ -135,7 +142,7 @@ let
       // env
     ) ''
       mkdir -p "$out/bin"
-      rustc ${escapeShellArgs flags} -o "$out/bin/${name}" ${resolveSrc src}
+      rustc ${escapeShellArgs flags} -o "$out/bin/${name}" ${resolveSrc pkgs.lib src}
     '';
 
   mkRustTest = {
@@ -160,7 +167,7 @@ let
     pkgs.runCommand "check-${name}" {
       nativeBuildInputs = [pkgs.gcc pkgs.rustc];
     } ''
-      rustc ${escapeShellArgs flags} -o ${name}-test ${resolveSrc src}
+      rustc ${escapeShellArgs flags} -o ${name}-test ${resolveSrc pkgs.lib src}
       ./${name}-test
       touch "$out"
     '';
@@ -191,7 +198,7 @@ let
     pkgs.runCommand "check-clippy-${name}" {
       nativeBuildInputs = [pkgs.clippy pkgs.gcc pkgs.rustc];
     } ''
-      clippy-driver ${escapeShellArgs flags} -o main.rmeta ${resolveSrc src}
+      clippy-driver ${escapeShellArgs flags} -o main.rmeta ${resolveSrc pkgs.lib src}
       touch "$out"
     '';
 in {

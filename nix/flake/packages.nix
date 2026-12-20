@@ -6,6 +6,16 @@
 
   inherit (import ./hooks.nix {inherit pkgs rust;}) lint;
 
+  evalStats = rust.mkRustTool {
+    inherit pkgs;
+    name = "nixos-eval-stats";
+    src = "repo/eval-stats.rs";
+    useJson = true;
+    env = {
+      NIX_BIN = getExe' pkgs.nix "nix";
+    };
+  };
+
   task = rust.mkRustTool {
     inherit pkgs;
     name = "nixos-task";
@@ -20,6 +30,7 @@
   };
 in {
   default = task;
+  nixos-eval-stats = evalStats;
   nixos-lint = lint;
   nixos-task = task;
 }

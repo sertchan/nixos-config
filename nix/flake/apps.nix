@@ -50,6 +50,7 @@ in
   taskApps
   // {
     default = mkApp (getExe packages.nixos-task) "Run repository workflow tasks";
+    eval-stats = mkApp (getExe packages.nixos-eval-stats) "Measure or compare Nix evaluation performance";
     fhs = mkApp (getExe fhsEnv) "Enter a temporary FHS environment for unpatched Linux binaries";
     lint = mkApp (getExe packages.nixos-lint) "Run nixos-lint repository checks";
     why = mkApp (getExe pkgs.nix-tree) "Inspect system closure dependencies with nix-tree";

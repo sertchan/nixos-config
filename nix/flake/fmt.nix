@@ -18,6 +18,7 @@ in
         pkgs.git
         pkgs.rustfmt
         pkgs.stylua
+        pkgs.taplo
       ];
     };
   }

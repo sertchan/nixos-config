@@ -12,3 +12,8 @@ includes = ["*.lua"]
 command = "rustfmt"
 options = ["--edition", "2024"]
 includes = ["*.rs"]
+
+[formatter.toml]
+command = "taplo"
+options = ["fmt"]
+includes = ["*.toml"]

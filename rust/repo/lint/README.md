@@ -4,7 +4,7 @@
 
 - `sources.rs` walks the source tree and checks file types, size, comments, lint suppressions, and whitespace.
 - `commits.rs` validates commit subjects, scopes, and message bodies.
-- `git.rs` reads Git history and checks signatures, commit ranges, and fast-forward updates before a push.
+- `git.rs` checks signatures, commit ranges, and fast-forward updates before a push. For updates to `origin/main` it then records the evaluation comparison in the local Git directory.
 - `hooks.rs` installs and updates Git hook symlinks.
 - `lockfile.rs` checks the age of inputs in `flake.lock`.
 - `rust.rs` checks the Rust source inventory and runs rustfmt and Clippy.

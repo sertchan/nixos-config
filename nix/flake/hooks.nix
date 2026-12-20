@@ -2,14 +2,25 @@
   pkgs,
   rust,
 }: let
-  inherit (pkgs.lib.meta) getExe;
+  inherit (pkgs.lib.meta) getExe getExe';
+
+  evalStats = rust.mkRustTool {
+    inherit pkgs;
+    name = "nixos-eval-stats";
+    src = "repo/eval-stats.rs";
+    useJson = true;
+    env.NIX_BIN = getExe' pkgs.nix "nix";
+  };
 
   lint = rust.mkRustTool {
     inherit pkgs;
     name = "nixos-lint";
     src = rust.lintSrc;
     useJson = true;
-    env.GIT_BIN = getExe pkgs.gitMinimal;
+    env = {
+      GIT_BIN = getExe pkgs.gitMinimal;
+      EVAL_STATS_BIN = getExe evalStats;
+    };
   };
 
   preCommit = rust.mkRustTool {
@@ -45,5 +56,5 @@
     env.LINT_BIN = getExe lint;
   };
 in {
-  inherit lint preCommit commitMsg prePush;
+  inherit evalStats lint preCommit commitMsg prePush;
 }

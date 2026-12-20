@@ -21,3 +21,5 @@ Built by the flake hooks, packages, and formatter modules under `nix/flake/`.
 Run `nix run .#eval-stats -- check` at the repository root to compare the current working tree with the local HEAD commit. To compare other revisions or hosts, pass two flake attributes ending in `.drvPath`, baseline first.
 
 The check alternates three uncached evaluations of each version. It compares medians and exits with an error if CPU time rises by more than 20%, total allocated bytes by more than 10%, or thunk count by more than 10%. Missing or invalid measurements also fail the check. Run this separately from parallel builds to reduce timing noise.
+
+After `nix develop` installs the hooks, each fast-forward update to an existing `origin/main` compares the two commit IDs supplied by Git. The hook appends a Unix timestamp, both IDs, exit status, and the measured medians to `$(git rev-parse --git-path nixos-eval-history.log)`. Entries describe push attempts. A performance warning leaves the push decision to the existing Git checks. Run `nix run .#eval-stats -- check-revisions <base> <head>` with two full commit IDs to repeat a comparison.

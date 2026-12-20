@@ -4,17 +4,7 @@
 }: let
   inherit (pkgs.lib.meta) getExe getExe';
 
-  inherit (import ./hooks.nix {inherit pkgs rust;}) lint;
-
-  evalStats = rust.mkRustTool {
-    inherit pkgs;
-    name = "nixos-eval-stats";
-    src = "repo/eval-stats.rs";
-    useJson = true;
-    env = {
-      NIX_BIN = getExe' pkgs.nix "nix";
-    };
-  };
+  inherit (import ./hooks.nix {inherit pkgs rust;}) evalStats lint;
 
   task = rust.mkRustTool {
     inherit pkgs;

@@ -255,8 +255,15 @@ fn run_compare(before_path: &Path, after_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn revision_attr(rev: &str) -> Result<String, String> {
+    if !matches!(rev.len(), 40 | 64) || !rev.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("expected a full Git commit ID".to_owned());
+    }
+    Ok(DEFAULT_ATTR.replacen(".#", &format!("git+file:.?rev={rev}#"), 1))
+}
+
 fn usage() -> &'static str {
-    "usage:\n  nixos-eval-stats [--out <file>] [flake-attr]\n  nixos-eval-stats compare <before.json> <after.json>\n  nixos-eval-stats check [baseline-attr candidate-attr]\n"
+    "usage:\n  nixos-eval-stats [--out <file>] [flake-attr]\n  nixos-eval-stats compare <before.json> <after.json>\n  nixos-eval-stats check [baseline-attr candidate-attr]\n  nixos-eval-stats check-revisions <base> <head>\n"
 }
 
 fn main() -> ExitCode {
@@ -266,6 +273,12 @@ fn main() -> ExitCode {
             print!("{}", usage());
             Ok(())
         }
+        Some("check-revisions") => match &args[1..] {
+            [base, head] => {
+                revision_attr(base).and_then(|before| run_check(&before, &revision_attr(head)?))
+            }
+            _ => Err(usage().to_owned()),
+        },
         Some("check") => match &args[1..] {
             [] => run_check(
                 &DEFAULT_ATTR.replacen(".#", "git+file:.?ref=HEAD#", 1),
@@ -326,6 +339,16 @@ mod tests {
         assert!(table.contains("time.cpu"));
         assert!(table.contains("-20.00%"));
         assert!(table.contains("80.00 MiB"));
+    }
+
+    #[test]
+    fn revision_comparisons_require_exact_commits() {
+        let rev = "a".repeat(40);
+        let attr = revision_attr(&rev).expect("full id");
+        assert!(attr.starts_with(&format!("git+file:.?rev={rev}#")));
+        assert!(attr.ends_with(".drvPath"));
+        assert!(revision_attr("HEAD").is_err());
+        assert!(revision_attr(&"z".repeat(40)).is_err());
     }
 
     #[test]

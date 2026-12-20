@@ -1,7 +1,8 @@
 use super::{Finding, commits::check_commit_message, emit_outcome};
-use std::io::{self, Read};
+use std::fs::OpenOptions;
+use std::io::{self, Read, Write};
 use std::process::{Command, ExitCode};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const GIT_BIN: &str = match option_env!("GIT_BIN") {
     Some(v) => v,
@@ -88,6 +89,34 @@ pub(super) fn check_commit_range(
     Ok(shas.len())
 }
 
+fn record_evaluation(base: &str, head: &str) -> Result<(), String> {
+    let path = git_output(&["rev-parse", "--git-path", "nixos-eval-history.log"])?;
+    let path = path.trim_end();
+    let tool = option_env!("EVAL_STATS_BIN").unwrap_or("nixos-eval-stats");
+    println!("eval-stats: comparing {base} to {head}");
+    let output = Command::new(tool)
+        .args(["check-revisions", base, head])
+        .output()
+        .map_err(|err| format!("cannot run {tool}: {err}"))?;
+    let stats = String::from_utf8_lossy(&output.stdout);
+    print!("{stats}");
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|err| err.to_string())?
+        .as_secs();
+    let entry = format!("{timestamp} {base} {head} {}\n{stats}\n", output.status);
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .and_then(|mut file| file.write_all(entry.as_bytes()))
+        .map_err(|err| format!("cannot save {path}: {err}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+    }
+    Ok(())
+}
+
 pub(super) fn run_pre_push(remote: &str, started: Instant) -> ExitCode {
     let mut stdin_buf = String::new();
     if let Err(err) = io::stdin().read_to_string(&mut stdin_buf) {
@@ -102,6 +131,7 @@ pub(super) fn run_pre_push(remote: &str, started: Instant) -> ExitCode {
 
     let mut findings = Vec::new();
     let mut total_commits = 0usize;
+    let mut main_update = None;
 
     for line in stdin_buf.lines() {
         let mut fields = line.split_whitespace();
@@ -141,6 +171,9 @@ pub(super) fn run_pre_push(remote: &str, started: Instant) -> ExitCode {
                     });
                     continue;
                 }
+                if remote == "origin" && remote_sha != local_sha {
+                    main_update = Some((remote_sha, local_sha));
+                }
             }
             remote_sha.to_owned()
         };
@@ -160,6 +193,12 @@ pub(super) fn run_pre_push(remote: &str, started: Instant) -> ExitCode {
         }
     }
 
+    if findings.is_empty()
+        && let Some((base, head)) = main_update
+        && let Err(err) = record_evaluation(base, head)
+    {
+        eprintln!("pre-push: performance warning: {err}");
+    }
     emit_outcome(
         "pre-push",
         &format!("{total_commits} commit(s) to {remote}"),

@@ -28,6 +28,8 @@ in {
     };
   };
 
+  security.soteria.enable = true;
+
   environment = {
     systemPackages = with pkgs; [xwayland-satellite];
     loginShellInit = ''

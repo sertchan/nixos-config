@@ -1,5 +1,7 @@
 {pkgs, ...}: {
   fonts = {
+    fontDir.decompressFonts = true;
+
     fontconfig = {
       enable = true;
       antialias = true;

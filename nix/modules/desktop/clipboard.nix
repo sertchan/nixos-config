@@ -35,7 +35,7 @@ in {
             RuntimeDirectoryMode = "0700";
             UMask = "0077";
             ExecStartPre = "${getExe' pkgs.coreutils "rm"} -f %C/cliphist/db";
-            ExecStart = "${getExe' pkgs.wl-clipboard "wl-paste"} --watch ${getExe pkgs.cliphist} -max-items ${toString historyItemLimit} store";
+            ExecStart = "${getExe' pkgs.wl-clipboard-rs "wl-paste"} --watch ${getExe pkgs.cliphist} -max-items ${toString historyItemLimit} store";
           };
       };
     wl-clip-persist =

@@ -19,7 +19,19 @@ in {
     hardware.bluetooth = {
       enable = true;
       disabledPlugins = ["sap"];
-      settings.General.MultiProfile = "multiple";
+      settings = {
+        General = {
+          Experimental = true;
+          FastConnectable = true;
+          KernelExperimental = true;
+          MultiProfile = "multiple";
+        };
+        Policy = {
+          AutoEnable = true;
+          ReconnectAttempts = 7;
+          ReconnectIntervals = "1, 2, 4, 8, 16, 32, 64";
+        };
+      };
     };
 
     systemd.user.services.mpris-proxy = {

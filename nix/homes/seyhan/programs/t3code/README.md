@@ -1,9 +1,9 @@
 # nix/homes/seyhan/programs/t3code
 
 ```nix
-./default.nix    # wraps t3code-unwrapped and injects the antigravity usage probe
-./usage.mjs      # reads antigravity cli quota output for t3 code's usage widget
-./usage.test.mjs # node --test suite run during build and nix flake check
+./default.nix    # Patches t3code-unwrapped and wraps t3 + t3code-desktop with makeBinaryWrapper
+./usage.mjs      # Reads antigravity-cli quota summary for T3 Code's usage widget
+./usage.test.mjs # node --test unit suite run during build and nix flake check
 ```
 
-patched at build time so t3 code can display oauth quota windows from `antigravity-cli`
+Patches T3 Code at build time so its Antigravity usage probe can read OAuth quota windows from `antigravity-cli`, validates the patched server bundle with `node --check`, and runs `usage.test.mjs` both inside the package build and as a flake check.

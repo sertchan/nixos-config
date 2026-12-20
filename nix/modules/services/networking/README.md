@@ -1,11 +1,18 @@
 # nix/modules/services/networking
 
 ```nix
-./pihole              # pihole ftl, unbound dot upstream and blocklist sync
-./reality-proxy       # sing-box vless+reality server, fallback site and share command
-./traffic-shaping.nix # tbf + fq upload shaper for isp policers
-./wireshark.nix       # wireshark and dumpcap for the main user
-./zapret              # nfqws2 dpi bypass, per-network hostlists and cleanup timer
+./openssh.nix         # Hardened socket-activated sshd and Fail2ban
+./pihole              # Local ad-blocking DNS + Unbound DNS-over-TLS cache
+./reality-proxy       # Sing-box VLESS+Reality proxy and LAN QR sharer
+./traffic-shaping.nix # tc TBF + FQ upload shaper to stop ISP policer drops
+./wireshark.nix       # Wireshark and dumpcap group access
+./zapret              # nfqws2 DPI bypass with per-network hostlists
 ```
 
-each folder works on its own, hosts pick what they want
+Each service works on its own and exposes its own `.enable` switch.
+
+## Single-file services here
+
+- `openssh.nix` enables a hardened sshd with socket activation (zero RAM until someone connects), key-only login (no root, no passwords, no PAM), post-quantum key exchange, Terrapin-safe AES-GCM/CTR ciphers, per-source startup throttling against DHEat DoS, a banner showing the active Git revision, and Ghostty terminfo. By default it also enables Fail2ban (aggressive sshd jail, exponential bantime backoff, RFC 1918 and Tailscale ignore ranges) and accepts `fail2ban.webJails` for QUIC-aware TCP+UDP systemd journal jails.
+- `traffic-shaping.nix` runs a hardened oneshot Rust helper (`rust/networking/traffic-shaping.rs`) when the configured interface comes up. It attaches a TBF rate limiter (sustained rate, burst, and peak) with an FQ child qdisc so uploads stay just under an ISP's hard policer ceiling instead of hitting packet-drop cliffs.
+- `wireshark.nix` enables Wireshark with the dumpcap capability wrapper and adds every listed user to the wireshark group after asserting those users exist.

@@ -1,12 +1,12 @@
 # rust
 
 ```nix
-./lib            # small std-only json parser and encoder
-./desktop        # wallpaper daemon and wofi toggle
-./networking     # helpers for pihole, reality-proxy, traffic-shaping and zapret
-./signed-upgrade # upgrade runner and its test harness
-./stella         # hardware counter exporters (nvme, perf, rapl, turbostat)
-./repo           # nixos-lint, fmt wrapper and git hooks
+./lib            # Std-only RFC 8259 JSON parser and encoder
+./desktop        # Wallpaper rotation daemon and Wofi toggle helper
+./networking     # Helpers for Pi-hole, Reality proxy, traffic shaping and zapret
+./repo           # nixos-lint, nixos-task, eval-stats, fmt wrapper and git hooks
+./signed-upgrade # GPG-verified system upgrade runner and test harness
+./stella         # Hardware telemetry exporters (NVMe, perf, RAPL, turbostat)
 ```
 
-all helper binaries live here instead of shell scripts. std only, no external crates, built via `nix/flake/rust.nix`
+`nix/flake/rust.nix` compiles each tool with full optimization, takes warnings as errors, symbol stripping, overflow checks, and thin LTO, and `nix flake check` runs unit tests plus strict Clippy on every Rust file.

@@ -1,17 +1,28 @@
 # nix/flake
 
 ```nix
-./apps.nix     # nix run workflow commands (build, check, fhs, history, lint, outdated, repl, upgrade, why)
-./checks.nix   # everything nix flake check runs
+./apps.nix     # nix run workflow commands
+./checks.nix   # All 39 nix flake check gates
 ./fmt.nix      # treefmt wrapper for nix fmt
-./hooks.nix    # nixos-lint and the three git hooks
-./modules.nix  # reusable nixosModules exported for external flakes
-./packages.nix # flake packages (nixos-lint and nixos-task)
-./rust.nix     # shared rust builder, clippy flags and json lib
-./shell.nix    # dev shell, links git hooks on entry
-./statix.toml  # statix config
-./treefmt.toml # alejandra, stylua and rustfmt settings
-./typos.toml   # typos spellcheck exclusions and word allowlist
+./hooks.nix    # nixos-lint and git hook binaries
+./modules.nix  # Exported nixosModules for external flakes
+./packages.nix # Flake packages (lint, task, eval-stats)
+./rust.nix     # Shared Rust builder, clippy rules and JSON lib
+./shell.nix    # Dev shell that installs git hooks on entry
+./statix.toml  # statix lint rules
+./treefmt.toml # alejandra, stylua, rustfmt and taplo config
+./typos.toml   # Spellcheck ignore paths and word allowlist
 ```
 
-kept out of the root so the top level stays quiet
+These files live here instead of the repo root so the top directory stays clean.
+
+## What each file does
+
+- `apps.nix` exposes `nix run .#<name>` helpers: build, check, eval-stats, fhs (a temporary FHS shell for unpatched binaries), history, lint, outdated, repl, upgrade, and why (closure inspector with nix-tree).
+- `checks.nix` runs formatting (Nix, Lua, Rust, TOML), statix, deadnix, typos, gitleaks, nixos-lint, Clippy, every Rust unit test, pure Nix unit tests with deepdiff, evaluation warnings across every host, static port collision checks, a synthetic headless cloud VPS test, an external `nixosModules` consumer test, and per-host tests for Niri, zapret, reality-proxy, and signed-upgrade.
+- `fmt.nix` builds a Rust wrapper around treefmt with alejandra, stylua, rustfmt, and taplo baked into its PATH.
+- `hooks.nix` compiles nixos-lint plus the pre-commit, commit-msg, and pre-push Git hooks from `rust/repo`.
+- `modules.nix` exports 12 standalone modules plus `default` so another flake can import services or profiles without pulling host files.
+- `packages.nix` builds nixos-lint, nixos-task, and nixos-eval-stats.
+- `rust.nix` builds every std-only Edition 2024 Rust binary with overflow checks, thin LTO, and strict Clippy flags. It filters each binary with `lib.fileset.toSource` so editing one Rust file or a README does not rebuild unrelated tools.
+- `shell.nix` creates a lightweight `mkShellNoCC` dev shell with all linters, formatters, sops, age, and automatic Git hook installation, and silences noisy Direnv output.

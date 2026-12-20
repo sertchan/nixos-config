@@ -1,9 +1,13 @@
 # rust/networking/reality-proxy
 
 ```nix
-./keys.rs         # generates reality keypair, short id and per-client uuids on first start
-./reality-link.rs # one-shot lan http + qr code server for importing client profiles
-./harness.rs      # build-time sing-box config and forward policy verifier
+./keys.rs         # Creates Reality X25519 keypair, short ID and client UUIDs on first start
+./reality-link.rs # One-shot LAN HTTP + terminal QR code server for phone/tablet import
+./harness.rs      # Build-time sing-box config and forward policy verifier
 ```
 
-used by `nix/modules/services/networking/reality-proxy`
+Called by `nix/modules/services/networking/reality-proxy`:
+
+- `keys.rs` writes missing keys with 0600 permissions under `/var/lib/sing-box-reality` without overwriting existing client UUIDs.
+- `reality-link.rs` renders a client's `vless://` link and sing-box JSON profile, binds a short-lived local HTTP server, and prints a terminal QR code so mobile clients can import without copying secrets by hand.
+- `harness.rs` runs during `nix flake check` to verify that restricted localForwards (like t3code) are reachable only by allowed client users.

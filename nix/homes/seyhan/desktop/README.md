@@ -1,13 +1,13 @@
 # nix/homes/seyhan/desktop
 
 ```nix
-./default.nix # imports all session components
-./ghostty     # ghostty terminal config and theme
-./mako        # wayland notification daemon config
-./niri        # niri compositor kdl configs and wofi toggle helper
-./wallpapers  # wallpaper images and rust wallpaper-daemon wrapper
-./waybar      # top bar modules, settings and css
-./wofi        # app launcher settings and css
+./default.nix # Imports all session components
+./ghostty     # Terminal emulator config and palette
+./mako        # Wayland notification popups
+./niri        # Scrollable-tiling Wayland compositor KDL configs
+./wallpapers  # Wallpaper images and Rust awww rotation daemon
+./waybar      # Top status bar modules and GTK3 CSS
+./wofi        # App launcher layout and GTK3 CSS
 ```
 
-everything tied to the graphical session lives here
+Everything tied to the graphical Wayland session lives here. Shared colors come from `nix/modules/options/style.nix` so changing the palette updates the bar, launcher, notifications, terminal, and editor together.

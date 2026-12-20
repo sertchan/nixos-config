@@ -1,14 +1,22 @@
 # nix/modules/services/networking/reality-proxy
 
 ```nix
-./default.nix    # wires the reality proxy pieces together
-./service.nix    # options, assertions, sing-box service hardening and nftables redirect
-./shared.nix     # sing-box server and client config generators plus shared constants
-./keys.nix       # oneshot unit that creates reality keypair, short id and client uuids
-./nginx.nix      # optional local fallback website with let's encrypt cert
-./share-link.nix # installs the sudo reality-link qr sharing tool
-./checks.nix     # build-time sing-box config and forward policy check
-./site           # static fallback html page served by nginx
+./default.nix    # Wires every reality-proxy piece together
+./service.nix    # Options, sing-box unit hardening and nftables redirect
+./shared.nix     # Sing-box server and client config generators
+./keys.nix       # Generates Reality keypair, short ID and client UUIDs
+./nginx.nix      # Optional local fallback website with Let's Encrypt TLS
+./share-link.nix # Installs sudo reality-link QR code share command
+./checks.nix     # Build-time sing-box config and forward policy verifier
+./site           # Static fallback HTML page served by Nginx
 ```
 
-rust helpers live under `rust/networking/reality-proxy`
+Runs a personal sing-box VLESS + Reality proxy server so phones and tablets can tunnel back through this machine (and reach local Pi-hole or T3 Code over private tunnel IPs).
+
+## How the pieces fit
+
+- `keys.nix` runs a oneshot Rust tool (`rust/networking/reality-proxy/keys.rs`) on first start to generate the X25519 Reality keypair, short ID, and per-user UUIDs into `/var/lib/sing-box-reality` so no secret ever touches `/nix/store`.
+- `service.nix` runs sing-box locked down with systemd sandboxing (OOMScoreAdjust -500), routes client DNS to Pi-hole and handshake probes to Unbound, and sets up local forwards (private tunnel IPs like 10.53.0.80 for Pi-hole and 10.53.0.81 for T3 Code, with restricted forwards limited to listed clients).
+- `nginx.nix` serves a static fallback page (`site/index.html`) on loopback TLS (port 8443 by default) with an ACME certificate on port 80, giving Reality probes a real site to fall back to.
+- `share-link.nix` installs `reality-link` (`rust/networking/reality-proxy/reality-link.rs`), a one-shot LAN HTTP and terminal QR server for importing profiles on phones and tablets.
+- `checks.nix` validates the generated sing-box config and forward rules at build time using `rust/networking/reality-proxy/harness.rs`.

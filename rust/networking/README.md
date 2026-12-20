@@ -1,10 +1,14 @@
 # rust/networking
 
 ```nix
-./pihole             # unbound cache dump/load, gravity refresh and list sync over tcp
-./reality-proxy      # key generator and one-shot lan qr profile server
-./traffic-shaping.rs # applies the tc tbf + fq qdisc rules
-./zapret             # networkmanager hook, per-network folder picker and old entry cleanup
+./pihole             # Unbound cache save/load, gravity refresh and REST list sync
+./reality-proxy      # Key generator, LAN QR profile server and config verifier
+./traffic-shaping.rs # Applies tc TBF + FQ qdisc rules on the uplink interface
+./zapret             # NetworkManager dispatcher, per-network picker and cleanup
 ```
 
-called by the units under `nix/modules/services/networking`
+Wired into the systemd services under `nix/modules/services/networking`.
+
+## `traffic-shaping.rs`
+
+Reads interface name, rate, burst, and peak values baked in at compile time and replaces the root qdisc on the uplink with TBF + FQ using `tc`. Runs as a systemd DynamicUser with CAP_NET_ADMIN and AF_NETLINK.

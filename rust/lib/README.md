@@ -1,7 +1,7 @@
 # rust/lib
 
 ```nix
-./json.rs # zero-crate rfc 8259 json parser, encoder and equality helper (libnixos_json.rlib)
+./json.rs # RFC 8259 JSON parser, encoder and helper methods
 ```
 
-compiled once by `nix/flake/rust.nix` and linked into every rust tool that reads or writes json
+Compiled once as `libnixos_json.rlib` by `nix/flake/rust.nix` and linked into every Rust tool that reads or writes JSON. Nesting depth is capped at 64 so malformed input cannot blow the stack.

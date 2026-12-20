@@ -1,12 +1,18 @@
-# modules
+# nix/modules
 
 ```nix
-./core     # defaults every machine gets, imported as a directory
-./desktop  # niri session and everything that needs a display attached
-./hardware # pure chip drivers, imported only on machines with that hardware
-./options  # shared module options read across trees (device, system, style)
-./profiles # isp or role presets that combine other module options
-./services # opt-in daemons and network services, gated behind .enable
+./core     # Base defaults every machine gets
+./desktop  # Niri session, audio, Bluetooth, clipboard and fonts
+./hardware # Chip-specific GPU and Wi-Fi drivers
+./iso      # Minimal Perl-free install CD with this flake embedded
+./options  # Shared options read by NixOS and Home Manager
+./profiles # Role and ISP presets that flip module switches
+./services # Opt-in daemons and network services
 ```
 
-core and desktop are imported as directories through their `default.nix` files. hardware, options, profiles and services are composed in `nix/systems/default.nix` so each host takes only the layers and chips it needs
+## How the lego pieces fit?
+
+- `core` and `desktop` are imported as whole directories through their `default.nix` files.
+- Hardware, options, profiles, and services are picked individually in `nix/systems/default.nix`, so each machine only pulls what it actually runs.
+- Custom options always live under `modules.<area>.<name>`.
+- Hardware facts (like having Bluetooth or audio hardware) never start a daemon on their own. A machine states what hardware it owns, then turns the stack on explicitly with `.enable = true`.

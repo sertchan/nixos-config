@@ -1,11 +1,21 @@
 # nix
 
 ```nix
-./default.nix # flake entry, wires systems, modules, packages, apps, checks, shell and fmt
-./flake       # checks, packages, apps, modules, formatter, hooks, rust builder and dev shell
-./systems     # machines and their hardware facts
-./modules     # nixos modules split by area
-./homes       # home manager configs, one dir per user
+./default.nix # Flake entry point
+./systems     # Machine registry and host facts
+./homes       # Home Manager trees per user
+./modules     # Reusable NixOS modules split by area
+./flake       # Checks, apps, packages, formatter, hooks and shell
 ```
 
-everything nix sits here. root `flake.nix` only pins inputs and points into this dir
+## How evaluation flows?
+
+Root `flake.nix` pins three inputs (nixpkgs, home-manager, and sops-nix) and hands them to `default.nix`.
+
+`default.nix` builds two shared package sets once for both x86_64-linux and aarch64-linux. One allows unfree packages and the other keeps unfree off (for checks, tools, and headless hosts). Both turn off deprecated package aliases, broken packages, unsupported systems, and insecure package exceptions.
+
+Every output family comes out of its own subfolder:
+
+- NixOS hosts from `systems/`
+- Exported NixOS modules from `flake/modules.nix`
+- Packages, apps, checks, dev shells, and the formatter from `flake/`

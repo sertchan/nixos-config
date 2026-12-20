@@ -18,10 +18,7 @@ in {
     backupFileExtension = "backup";
     sharedModules = [
       ({osConfig, ...}: {
-        home = {
-          fileActivator = "putter";
-          stateVersion = osConfig.system.stateVersion;
-        };
+        home.stateVersion = osConfig.system.stateVersion;
         manual = {
           html.enable = false;
           json.enable = false;

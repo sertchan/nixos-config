@@ -7,6 +7,7 @@ local servers = {
 	"lua_ls",
 	"marksman",
 	"nil_ls",
+	"nixd",
 	"pyright",
 	"rust_analyzer",
 	"taplo",

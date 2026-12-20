@@ -10,10 +10,12 @@
 
 ## How DNS flows on this machine
 
-Every app asks systemd-resolved, which `resolver.nix` points at local Pi-hole FTL on 127.0.0.1:53 (with DNS-over-TLS off on that local hop, overriding `core/networking.nix` nameservers).
+The system resolver listens on 127.0.0.53:53. `resolver.nix` directs systemd-resolved to Pi-hole FTL on 127.0.0.1:5354 by default. The local hop uses plain DNS.
 
 Pi-hole filters domains against blocklists and forwards allowed queries to local Unbound on 127.0.0.1:5335.
 
 `unbound.nix` validates DNSSEC, serves from cache, saves and reloads its cache across restarts via `rust/networking/pihole/cache.rs`, and forwards upstream over encrypted DNS-over-TLS (port 853).
 
 `gravity.nix` syncs declared blocklists and local Stella adblock files into Pi-hole's local REST API using `rust/networking/pihole/lists.rs` and refreshes gravity daily via `rust/networking/pihole/gravity.rs`. A systemd path unit also watches the local list directory so edits apply right away.
+
+Gravity sets the owner and group of its database and cache files during setup and refresh. Its service filters permit `fchownat` for those operations. The units run as the Pi-hole user with an empty capability set.

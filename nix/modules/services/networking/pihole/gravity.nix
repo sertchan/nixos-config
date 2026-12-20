@@ -50,6 +50,8 @@
     };
   };
 
+  gravitySyscalls = ["@system-service" "~@privileged @resources" "fchownat"];
+
   sandbox =
     localBind
     // {
@@ -80,7 +82,7 @@
       RestrictSUIDSGID = true;
       SystemCallArchitectures = "native";
       SystemCallErrorNumber = "EPERM";
-      SystemCallFilter = ["@system-service" "~@privileged @resources"];
+      SystemCallFilter = gravitySyscalls;
       UMask = "0077";
     };
 in {
@@ -107,7 +109,7 @@ in {
             RestrictAddressFamilies = mkForce "AF_UNIX AF_INET AF_INET6";
             SystemCallArchitectures = "native";
             SystemCallErrorNumber = "EPERM";
-            SystemCallFilter = ["@system-service" "~@privileged @resources"];
+            SystemCallFilter = gravitySyscalls;
             UMask = "0077";
           };
 

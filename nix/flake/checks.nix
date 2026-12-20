@@ -396,6 +396,7 @@ in
     rust-clippy = mkCheck "rust-clippy" [pkgs.clippy pkgs.gcc pkgs.rustc] "${getExe lintBin} rust-clippy ${self}/rust ${clippyManifest}";
     nix-unit-tests = mkNixUnitTest "nix-unit-tests" nixUnitTests;
     networking-vm = pkgs.testers.runNixOSTest (import ./networking-vm.nix {inherit (self) nixosModules;});
+    dns-vm = pkgs.testers.runNixOSTest (import ./dns-vm.nix {inherit (self) nixosModules;});
     nixos-eval-stats = mkJsonRustTest "nixos-eval-stats" "repo/eval-stats.rs";
     nixos-json = mkRustTest "nixos-json" "lib/json.rs";
     nixos-lint = mkJsonRustTest "nixos-lint" rust.lintSrc;

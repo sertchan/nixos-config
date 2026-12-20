@@ -3,6 +3,7 @@
 ```nix
 ./apps.nix     # nix run workflow commands
 ./checks.nix   # Flake checks for code, hosts and services
+./dns-vm.nix   # Offline DNS forwarding and blocklist tests
 ./fmt.nix      # treefmt wrapper for nix fmt
 ./hooks.nix    # nixos-lint and git hook binaries
 ./modules.nix  # Exported nixosModules for external flakes
@@ -21,6 +22,7 @@ These files live here instead of the repo root so the top directory stays clean.
 
 - `apps.nix` exposes `nix run .#<name>` helpers: build, check, eval-stats, fhs (a temporary FHS shell for unpatched binaries), history, lint, outdated, repl, upgrade, and why (closure inspector with nix-tree).
 - `checks.nix` runs formatting (Nix, Lua, Rust, TOML), statix, deadnix, typos, gitleaks, nixos-lint, Clippy, every Rust unit test, pure Nix unit tests with deepdiff, evaluation warnings across every host, static port collision checks, a synthetic headless cloud VPS test, an external `nixosModules` consumer test, and per-host tests for Niri, zapret, reality-proxy, and signed-upgrade.
+- `dns-vm.nix` boots an isolated guest with a local Unbound zone and a one-domain blocklist. It checks that Pi-hole filters a record that Unbound serves, then repeats queries through systemd-resolved after a restart. The guest supplies local data for Gravity's network probe and vendor download.
 - `networking-vm.nix` boots an isolated NixOS guest. It checks the upload rate, stops and starts traffic shaping, and verifies that sing-box listens again with the same public key after restarting both units. Run it with `nix build --no-link -L .#checks.x86_64-linux.networking-vm` on a KVM host.
 - `fmt.nix` builds a Rust wrapper around treefmt with alejandra, stylua, rustfmt, and taplo baked into its PATH.
 - `hooks.nix` compiles nixos-lint plus the pre-commit, commit-msg, and pre-push Git hooks from `rust/repo`.

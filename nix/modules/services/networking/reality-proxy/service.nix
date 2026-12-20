@@ -58,7 +58,7 @@ in {
 
     endpoint = mkOption {
       type = str;
-      example = "seyhan.mooo.com";
+      example = "edge.example.com";
       description = "Public hostname or IP embedded into client profiles";
     };
 

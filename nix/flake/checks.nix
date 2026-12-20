@@ -370,11 +370,15 @@
   };
 
   externalConfig = externalConsumer.config;
+  externalProxy = externalConfig.modules.services.realityProxy;
   externalErrors =
     (map (a: a.message) (filter (a: !a.assertion) externalConfig.assertions))
     ++ externalConfig.warnings
     ++ optionals (!externalConfig.services.sing-box.enable) [
       "expected exported realityProxy module to enable sing-box"
+    ]
+    ++ optionals (externalProxy.website.title != externalProxy.endpoint) [
+      "expected fallback page title to match the public endpoint"
     ]
     ++ optionals (!(externalConfig.systemd.services ? traffic-shaping)) [
       "expected exported trafficShaping module to define traffic-shaping service"

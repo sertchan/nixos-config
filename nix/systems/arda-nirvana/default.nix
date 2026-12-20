@@ -58,7 +58,10 @@ in {
       realityProxy = {
         enable = true;
         endpoint = "seyhan.mooo.com";
-        website.enable = true;
+        website = {
+          enable = true;
+          title = user;
+        };
         clientResolver = {
           address = loopback;
           inherit (pihole) port;

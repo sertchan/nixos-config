@@ -4,9 +4,11 @@
   pkgs,
   ...
 }: let
+  inherit (builtins) readFile replaceStrings;
   inherit (lib.modules) mkIf mkRenamedOptionModule;
-  inherit (lib.options) mkEnableOption mkOption;
-  inherit (lib.types) port;
+  inherit (lib.options) literalExpression mkEnableOption mkOption;
+  inherit (lib.strings) escapeXML;
+  inherit (lib.types) port str;
 
   cfg = config.modules.services.realityProxy;
   site = cfg.website;
@@ -29,9 +31,11 @@
 
   fontFile = "comic-neue-bold.woff2";
 
+  indexHtml = pkgs.writeText "index.html" (replaceStrings ["@title@"] [(escapeXML site.title)] (readFile ./site/index.html));
+
   page = pkgs.runCommand "reality-website" {nativeBuildInputs = [pkgs.woff2];} ''
     mkdir $out
-    cp ${./site/index.html} $out/index.html
+    cp ${indexHtml} $out/index.html
     cp ${pkgs.comic-neue}/share/fonts/truetype/ComicNeue-Bold.ttf font.ttf
     woff2_compress font.ttf
     cp font.woff2 $out/${fontFile}
@@ -46,6 +50,14 @@ in {
       type = port;
       default = 8443;
       description = "Loopback TLS port for the fallback site";
+    };
+
+    title = mkOption {
+      type = str;
+      default = cfg.endpoint;
+      defaultText = literalExpression "config.modules.services.realityProxy.endpoint";
+      example = "example";
+      description = "Page title and window header shown on the fallback site";
     };
   };
 

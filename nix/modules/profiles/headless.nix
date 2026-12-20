@@ -3,7 +3,7 @@
   lib,
   ...
 }: let
-  inherit (lib.modules) mkDefault mkForce mkIf;
+  inherit (lib.modules) mkDefault mkForce mkIf mkOverride;
   inherit (lib.options) mkEnableOption;
 
   cfg = config.modules.profiles.headless;
@@ -11,6 +11,11 @@ in {
   options.modules.profiles.headless.enable = mkEnableOption "headless server defaults (watchdog, no emergency mode, no fonts or sleep)";
 
   config = mkIf cfg.enable {
+    boot.kernelParams = [
+      "panic=1"
+      "boot.panic_on_fail"
+    ];
+
     environment.variables.BROWSER = mkDefault "echo";
 
     fonts = {
@@ -18,6 +23,10 @@ in {
       fontDir.enable = mkForce false;
       fontconfig.enable = mkForce false;
     };
+
+    networking.firewall.allowPing = mkOverride 900 true;
+
+    nix.registry = mkForce {};
 
     services.udisks2.enable = mkForce false;
 

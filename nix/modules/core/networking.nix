@@ -45,15 +45,41 @@
 in {
   networking = {
     nftables.enable = mkDefault true;
+    firewall = {
+      allowPing = mkDefault false;
+      logReversePathDrops = mkDefault true;
+      logRefusedConnections = mkDefault false;
+    };
     networkmanager = {
       enable = mkDefault true;
-      wifi.macAddress = "stable-ssid";
+      unmanaged = [
+        "interface-name:br-*"
+        "interface-name:docker*"
+        "interface-name:tailscale*"
+        "interface-name:virbr*"
+        "interface-name:waydroid*"
+      ];
+      wifi = {
+        macAddress = "stable-ssid";
+        scanRandMacAddress = true;
+      };
     };
   };
 
   boot = {
-    kernelModules = ["sch_fq"];
+    kernelModules = [
+      "sch_fq"
+      "tls"
+    ];
     kernel.sysctl = networkHardening // tcpTuning;
+  };
+
+  systemd = {
+    network.wait-online.enable = mkDefault false;
+    services = {
+      NetworkManager-wait-online.enable = mkDefault false;
+      systemd-resolved.stopIfChanged = false;
+    };
   };
 
   services = {

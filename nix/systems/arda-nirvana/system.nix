@@ -36,7 +36,10 @@ in {
   };
 
   services = {
-    fwupd.enable = true;
+    fwupd = {
+      enable = true;
+      daemonSettings.EspLocation = config.boot.loader.efi.efiSysMountPoint;
+    };
 
     logind.settings.Login = {
       HandleLidSwitch = ignoreLid;

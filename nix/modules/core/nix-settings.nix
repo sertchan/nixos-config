@@ -71,7 +71,10 @@ in {
 
   systemd = mkMerge [
     {
-      services.nix-daemon.serviceConfig.Delegate = true;
+      services.nix-daemon.serviceConfig = {
+        Delegate = true;
+        OOMScoreAdjust = mkDefault 350;
+      };
     }
     (mkIf config.programs.nh.clean.enable {
       services.nh-clean.serviceConfig = {

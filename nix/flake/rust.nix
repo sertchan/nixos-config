@@ -11,14 +11,16 @@ let
     "rust"
     "sources"
   ];
-  moduleSources = lintModules;
+  stellaModules = ["stella/atomic.rs"];
+  moduleSources = lintModules ++ stellaModules;
   resolveSrc = lib: src:
     if builtins.isPath src
     then src
     else let
       inherit (lib.fileset) toSource unions;
       inherit (lib.lists) optionals;
-      files = [src] ++ optionals (src == lintSrc) lintModules;
+      inherit (lib.strings) hasPrefix;
+      files = [src] ++ optionals (src == lintSrc) lintModules ++ optionals (hasPrefix "stella/" src) stellaModules;
       filtered = toSource {
         root = rustRoot;
         fileset = unions (map (file: rustRoot + "/${file}") files);

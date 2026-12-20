@@ -1,10 +1,9 @@
 #![forbid(unsafe_code)]
 
+mod atomic;
+use atomic::write_atomic;
 use nixos_json::{Json, parse as parse_json};
 use std::fmt::Write as _;
-use std::fs::{self, OpenOptions};
-use std::io::Write as _;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::Command;
 
@@ -22,31 +21,6 @@ const METRICS_DIR: &str = match option_env!("METRICS_DIR") {
     Some(v) => v,
     None => "/run/stella-metrics",
 };
-
-fn write_atomic(tmp: &Path, dst: &Path, data: &[u8]) {
-    if let Ok(meta) = fs::symlink_metadata(tmp) {
-        if meta.file_type().is_symlink() {
-            return;
-        }
-        let _ = fs::remove_file(tmp);
-    }
-
-    let result = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o644)
-        .open(tmp)
-        .and_then(|mut file| file.write_all(data));
-
-    if result.is_err() {
-        let _ = fs::remove_file(tmp);
-        return;
-    }
-
-    if fs::rename(tmp, dst).is_err() {
-        let _ = fs::remove_file(tmp);
-    }
-}
 
 fn format_prom_from_json(device_name: &str, root: &Json) -> Option<String> {
     let health = root.get("nvme_smart_health_information_log")?;

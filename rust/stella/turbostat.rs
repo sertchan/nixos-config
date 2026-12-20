@@ -1,9 +1,9 @@
 #![forbid(unsafe_code)]
 
+mod atomic;
+use atomic::write_atomic;
 use std::fmt::Write as _;
-use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write as _};
-use std::os::unix::fs::OpenOptionsExt;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -62,31 +62,6 @@ fn core_cstate_number(column: &str) -> Option<u32> {
 fn push_metric(prom: &mut String, metric: &str, raw_val: &str) {
     if is_unsigned_decimal(raw_val) {
         let _ = writeln!(prom, "{metric} {raw_val}");
-    }
-}
-
-fn write_atomic(tmp: &Path, dst: &Path, data: &[u8]) {
-    if let Ok(meta) = fs::symlink_metadata(tmp) {
-        if meta.file_type().is_symlink() {
-            return;
-        }
-        let _ = fs::remove_file(tmp);
-    }
-
-    let result = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o644)
-        .open(tmp)
-        .and_then(|mut file| file.write_all(data));
-
-    if result.is_err() {
-        let _ = fs::remove_file(tmp);
-        return;
-    }
-
-    if fs::rename(tmp, dst).is_err() {
-        let _ = fs::remove_file(tmp);
     }
 }
 

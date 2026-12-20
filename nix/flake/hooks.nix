@@ -26,6 +26,8 @@
       STYLUA_BIN = getExe pkgs.stylua;
       LINT_BIN = getExe lint;
       GITLEAKS_BIN = getExe pkgs.gitleaks;
+      TYPOS_BIN = getExe pkgs.typos;
+      TYPOS_CONFIG = "${./typos.toml}";
     };
   };
 

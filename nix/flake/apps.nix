@@ -27,10 +27,30 @@
     repl = "Open nix repl loaded with this flake";
     upgrade = "Activate the signed origin/main commit through signed-upgrade";
   };
+
+  fhsEnv = let
+    base = pkgs.appimageTools.defaultFhsEnvArgs;
+  in
+    pkgs.buildFHSEnv (
+      base
+      // {
+        name = "fhs";
+        targetPkgs = p:
+          (base.targetPkgs p)
+          ++ [
+            p.ncurses
+            p.pkg-config
+          ];
+        profile = "export FHS=1";
+        runScript = "bash";
+        extraOutputsToInstall = ["dev"];
+      }
+    );
 in
   taskApps
   // {
     default = mkApp (getExe packages.nixos-task) "Run repository workflow tasks";
+    fhs = mkApp (getExe fhsEnv) "Enter a temporary FHS environment for unpatched Linux binaries";
     lint = mkApp (getExe packages.nixos-lint) "Run nixos-lint repository checks";
     why = mkApp (getExe pkgs.nix-tree) "Inspect system closure dependencies with nix-tree";
   }

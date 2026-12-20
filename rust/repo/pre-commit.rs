@@ -49,6 +49,16 @@ const GITLEAKS_BIN: &str = match option_env!("GITLEAKS_BIN") {
     None => "gitleaks",
 };
 
+const TYPOS_BIN: &str = match option_env!("TYPOS_BIN") {
+    Some(v) => v,
+    None => "typos",
+};
+
+const TYPOS_CONFIG: &str = match option_env!("TYPOS_CONFIG") {
+    Some(v) => v,
+    None => "nix/flake/typos.toml",
+};
+
 fn staged_files() -> Result<Vec<String>, String> {
     let out = Command::new(GIT_BIN)
         .args([
@@ -165,6 +175,10 @@ fn main() -> ExitCode {
     }
 
     if !run_ok(LINT_BIN, &["sources", "."], &[]) {
+        failed = true;
+    }
+
+    if !run_ok(TYPOS_BIN, &["--config", TYPOS_CONFIG, "."], &[]) {
         failed = true;
     }
 

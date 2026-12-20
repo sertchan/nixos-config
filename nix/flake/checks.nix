@@ -155,6 +155,9 @@
     ]
     ++ optionals (elem "networkmanager" vpsConfig.users.users.admin.extraGroups) [
       "expected headless VPS user to omit networkmanager group when NetworkManager is disabled"
+    ]
+    ++ optionals (vpsConfig.nixpkgs.config.allowUnfree or false) [
+      "expected headless VPS to keep nixpkgs.config.allowUnfree disabled"
     ];
 
   externalConsumer = inputs.nixpkgs.lib.nixosSystem {
@@ -226,6 +229,7 @@ in
     lint = mkCheck "lint" [pkgs.statix] "statix check -c ${self}/nix/flake/statix.toml ${self}";
     dead-code = mkCheck "dead-code" [pkgs.deadnix] "deadnix --fail ${self}";
     repo-policy = mkCheck "repo-policy" [] "${getExe lintBin} sources ${self}";
+    spelling = mkCheck "spelling" [pkgs.typos] "typos --config ${self}/nix/flake/typos.toml ${self}";
     secrets = mkCheck "secrets" [pkgs.gitleaks] "gitleaks dir --no-banner --redact ${self}";
     warnings = mkCheck "warnings" [] ''
       warnings=${pkgs.writeText "eval-warnings" (concatLines allWarnings)}

@@ -18,6 +18,7 @@ in
       pkgs.statix
       pkgs.stylua
       pkgs.treefmt
+      pkgs.typos
       lint
       packages.nixos-task
       preCommit

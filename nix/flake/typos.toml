@@ -1,0 +1,7 @@
+[files]
+extend-exclude = [".agents", "flake.lock", "LICENSE"]
+
+[default.extend-words]
+enew = "enew"
+fpr = "fpr"
+inh = "inh"

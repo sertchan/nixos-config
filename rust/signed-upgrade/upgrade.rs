@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{Read, Write};
@@ -314,6 +315,46 @@ fn write_deployed_atomic(path: &Path, rev: &str) -> std::io::Result<()> {
     Ok(())
 }
 
+fn parse_failed_units(output: &str) -> BTreeSet<String> {
+    output
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .filter(|unit| !unit.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn new_failed_units(
+    before: &BTreeSet<String>,
+    after: &BTreeSet<String>,
+    self_unit: &str,
+) -> Vec<String> {
+    let self_service = format!("{self_unit}.service");
+    after
+        .iter()
+        .filter(|unit| !before.contains(*unit) && **unit != self_service)
+        .cloned()
+        .collect()
+}
+
+fn failed_units(cfg: &Config) -> Option<BTreeSet<String>> {
+    let output = cmd(cfg, "systemctl")
+        .args([
+            "list-units",
+            "--failed",
+            "--plain",
+            "--no-legend",
+            "--no-pager",
+        ])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    Some(parse_failed_units(&stdout))
+}
+
 fn run(cfg: &Config) -> Result<(), String> {
     if cfg.fingerprint.trim().is_empty() {
         return Err("missing expected GPG signing fingerprint".to_owned());
@@ -525,6 +566,7 @@ fn run(cfg: &Config) -> Result<(), String> {
 
     let before = fs::canonicalize(&cfg.current_system)
         .map_err(|err| format!("failed to resolve {}: {err}", cfg.current_system.display()))?;
+    let pre_failed = failed_units(cfg).unwrap_or_default();
 
     let switched = cmd(cfg, "timeout")
         .current_dir(&cfg.state_dir)
@@ -549,6 +591,29 @@ fn run(cfg: &Config) -> Result<(), String> {
             &before,
             &format!("{rev} switched but the system resolver answers no lookups"),
         );
+    }
+
+    match failed_units(cfg) {
+        Some(post_failed) => {
+            let newly_failed = new_failed_units(&pre_failed, &post_failed, &cfg.unit);
+            if !newly_failed.is_empty() {
+                restore(
+                    cfg,
+                    &before,
+                    &format!(
+                        "{rev} switched but systemd units failed: {}",
+                        newly_failed.join(", ")
+                    ),
+                );
+            }
+        }
+        None => {
+            restore(
+                cfg,
+                &before,
+                &format!("{rev} switched but systemd unit health could not be queried"),
+            );
+        }
     }
 
     write_deployed_atomic(&deployed, &rev)
@@ -599,5 +664,19 @@ mod tests {
         );
         assert_eq!(parse_signature_output("N\n"), Some(("N", "")));
         assert_eq!(parse_signature_output(""), None);
+    }
+
+    #[test]
+    fn detects_newly_failed_systemd_units_excluding_self() {
+        let before = parse_failed_units("old.service loaded failed failed Old\n");
+        let after = parse_failed_units(
+            "old.service loaded failed failed Old\n\
+             nix-daemon.service loaded failed failed Nix Daemon\n\
+             signed-upgrade.service loaded failed failed Signed Upgrade\n",
+        );
+        assert_eq!(
+            new_failed_units(&before, &after, "signed-upgrade"),
+            vec!["nix-daemon.service".to_owned()]
+        );
     }
 }

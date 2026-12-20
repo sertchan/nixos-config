@@ -55,6 +55,7 @@ fn run_shim(tool: &str, args: &[String]) -> ! {
                 if root.join("hang").exists() {
                     thread::sleep(Duration::from_secs(600));
                 }
+                let _ = fs::write(root.join("switched"), b"");
             }
             process::exit(0);
         }
@@ -63,6 +64,12 @@ fn run_shim(tool: &str, args: &[String]) -> ! {
                 println!(";; status: SERVFAIL, id: 1");
             } else {
                 println!(";; status: NXDOMAIN, id: 1");
+            }
+            process::exit(0);
+        }
+        "systemctl" => {
+            if root.join("failedunit").exists() && root.join("switched").exists() {
+                println!("nix-daemon.service loaded failed failed Nix Daemon");
             }
             process::exit(0);
         }
@@ -284,7 +291,7 @@ fn run_suite() -> Result<(), String> {
         .map_err(|err| format!("chmod stranger: {err}"))?;
 
     let self_exe = env::current_exe().map_err(|err| format!("current_exe: {err}"))?;
-    for tool in ["nixos-rebuild", "nix-env", "dig"] {
+    for tool in ["nixos-rebuild", "nix-env", "dig", "systemctl"] {
         symlink(&self_exe, fake.join(tool)).map_err(|err| format!("symlink {tool}: {err}"))?;
     }
     symlink(&self_exe, current_bin.join("switch-to-configuration"))
@@ -463,6 +470,28 @@ fn run_suite() -> Result<(), String> {
     )?;
     suite.assert_rollback("a dead resolver returns to the previous system")?;
     fs::remove_file(suite.root.join("nodns")).map_err(|err| format!("rm nodns flag: {err}"))?;
+    let _ = fs::remove_file(suite.root.join("switched"));
+    suite.clear_log();
+
+    fs::write(suite.root.join("failedunit"), b"")
+        .map_err(|err| format!("write failedunit flag: {err}"))?;
+    let (ok, out) = suite.run_upgrade()?;
+    expect_eq(
+        &false,
+        &ok,
+        "a switch that causes a systemd unit to fail exits nonzero",
+        &out,
+    )?;
+    expect_eq(
+        &second,
+        &suite.deployed(),
+        "a failed systemd unit keeps the deployed commit",
+        &out,
+    )?;
+    suite.assert_rollback("a failed systemd unit returns to the previous system")?;
+    fs::remove_file(suite.root.join("failedunit"))
+        .map_err(|err| format!("rm failedunit flag: {err}"))?;
+    let _ = fs::remove_file(suite.root.join("switched"));
     suite.clear_log();
 
     let (ok, out) = suite.run_upgrade()?;
@@ -489,7 +518,7 @@ fn main() -> ExitCode {
         .unwrap_or("");
     if matches!(
         invoked,
-        "nixos-rebuild" | "nix-env" | "dig" | "switch-to-configuration"
+        "nixos-rebuild" | "nix-env" | "dig" | "systemctl" | "switch-to-configuration"
     ) {
         run_shim(invoked, &args[1..]);
     }

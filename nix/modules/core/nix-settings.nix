@@ -43,7 +43,7 @@ in {
         "@wheel"
       ];
       auto-allocate-uids = true;
-      build-dir = "/var/tmp";
+      build-dir = "/nix/var/nix/builds";
       sandbox = true;
       use-cgroups = true;
       connect-timeout = 5;

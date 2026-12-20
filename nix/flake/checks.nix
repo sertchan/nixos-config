@@ -3,11 +3,11 @@
   pkgs,
   rust,
 }: let
-  inherit (builtins) concatLists elem filter;
-  inherit (pkgs.lib.attrsets) mapAttrsToList mergeAttrsList optionalAttrs;
-  inherit (pkgs.lib.lists) optionals;
+  inherit (builtins) attrValues concatLists elem filter isInt length;
+  inherit (pkgs.lib.attrsets) filterAttrs mapAttrs mapAttrsToList mergeAttrsList optionalAttrs;
+  inherit (pkgs.lib.lists) groupBy optionals;
   inherit (pkgs.lib.meta) getExe;
-  inherit (pkgs.lib.strings) concatLines;
+  inherit (pkgs.lib.strings) concatLines concatStringsSep hasSuffix;
 
   inherit (inputs) self;
 
@@ -16,9 +16,13 @@
   json = pkgs.formats.json {};
 
   mkCheck = name: nativeBuildInputs: script:
-    pkgs.runCommand "check-${name}" {inherit nativeBuildInputs;} ''
+    pkgs.runCommandLocal "check-${name}" {
+      inherit nativeBuildInputs;
+      __structuredAttrs = true;
+      strictDeps = true;
+    } ''
       ${script}
-      touch $out
+      touch "$out"
     '';
 
   mkRustTest = name: src:
@@ -81,6 +85,56 @@
 
   allWarnings = concatLists (mapAttrsToList hostWarnings self.nixosConfigurations);
 
+  isLiveOption = opt: (opt ? _type) && opt._type == "option" && (opt.visible or true) != false;
+  isLiveService = opt: !(opt ? _type) && (opt ? enable);
+  isPortName = name: name == "port" || hasSuffix "Port" name;
+
+  servicePorts = serviceOpts: service: cfg: let
+    optSet = serviceOpts.${service};
+    portOptNames = filter (name: isPortName name && isLiveOption optSet.${name}) (builtins.attrNames optSet);
+    directPorts = concatLists (
+      map (
+        option: let
+          value = cfg.${option};
+        in
+          optionals (isInt value) [
+            {
+              port = toString value;
+              owner = "${service}.${option}";
+            }
+          ]
+      )
+      portOptNames
+    );
+    websitePort =
+      optionals (
+        (optSet ? website)
+        && !(optSet.website ? _type)
+        && (optSet.website ? port)
+        && isLiveOption optSet.website.port
+        && isInt cfg.website.port
+      ) [
+        {
+          port = toString cfg.website.port;
+          owner = "${service}.website.port";
+        }
+      ];
+  in
+    directPorts ++ websitePort;
+
+  hostPortCollisions = host: nixos: let
+    serviceOpts = filterAttrs (_: isLiveService) ((nixos.options.modules or {}).services or {});
+    services = nixos.config.modules.services or {};
+    ports = concatLists (map (service: servicePorts serviceOpts service services.${service}) (builtins.attrNames serviceOpts));
+    grouped = groupBy (entry: entry.port) ports;
+    collisions = filter (owners: length owners > 1) (attrValues (mapAttrs (_: map (entry: entry.owner)) grouped));
+  in
+    map (owners: "${host}: port collision between ${concatStringsSep " and " owners}") collisions;
+
+  portErrors = concatLists (mapAttrsToList hostPortCollisions self.nixosConfigurations);
+
+  sameArchHosts = filterAttrs (_: nixos: nixos.pkgs.stdenv.hostPlatform.system == pkgs.stdenv.hostPlatform.system) self.nixosConfigurations;
+
   hostChecks = name: nixos: let
     cfg = nixos.config;
     services = cfg.modules.services or {};
@@ -116,6 +170,7 @@
       (self + "/nix/modules/core")
       (self + "/nix/modules/services/networking/zapret")
       (self + "/nix/modules/services/networking/reality-proxy")
+      (self + "/nix/modules/profiles/headless.nix")
       (self + "/nix/modules/profiles/isp/turk-telekom.nix")
       {
         nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
@@ -126,7 +181,11 @@
         system.stateVersion = inputs.nixpkgs.lib.trivial.release;
         networking.networkmanager.enable = false;
         modules = {
-          system.mainUser = "admin";
+          profiles.headless.enable = true;
+          system = {
+            mainUser = "admin";
+            users = ["admin" "viewer"];
+          };
           services.realityProxy = {
             enable = true;
             endpoint = "vps.example.com";
@@ -150,11 +209,17 @@
     ++ optionals (vpsConfig.modules.device.wirelessInterface != null) [
       "expected standalone VPS wirelessInterface to default to null"
     ]
-    ++ optionals (!(vpsConfig.users.users ? admin) || vpsConfig.users.users ? seyhan) [
-      "expected standalone VPS to create only the configured mainUser"
+    ++ optionals (!(vpsConfig.users.users ? admin) || !(vpsConfig.users.users ? viewer) || vpsConfig.users.users ? seyhan) [
+      "expected standalone VPS to create only the configured users"
+    ]
+    ++ optionals (elem "wheel" vpsConfig.users.users.viewer.extraGroups) [
+      "expected non-main user viewer to omit wheel group"
     ]
     ++ optionals (elem "networkmanager" vpsConfig.users.users.admin.extraGroups) [
       "expected headless VPS user to omit networkmanager group when NetworkManager is disabled"
+    ]
+    ++ optionals vpsConfig.systemd.enableEmergencyMode [
+      "expected headless profile to disable systemd emergency mode"
     ]
     ++ optionals (vpsConfig.nixpkgs.config.allowUnfree or false) [
       "expected headless VPS to keep nixpkgs.config.allowUnfree disabled"
@@ -238,6 +303,13 @@ in
         exit 1
       fi
     '';
+    port-collisions = mkCheck "port-collisions" [] ''
+      errors=${pkgs.writeText "port-collisions-errors" (concatLines portErrors)}
+      if [ -s "$errors" ]; then
+        cat "$errors" >&2
+        exit 1
+      fi
+    '';
     standalone-proxy-host = mkCheck "standalone-proxy-host" [] ''
       errors=${pkgs.writeText "standalone-vps-errors" (concatLines vpsErrors)}
       if [ -s "$errors" ]; then
@@ -254,4 +326,4 @@ in
     '';
     t3code-usage = mkCheck "t3code-usage" [pkgs.nodejs_26] "node --test ${self}/nix/homes/seyhan/programs/t3code/usage.test.mjs";
   }
-  // mergeAttrsList (mapAttrsToList hostChecks self.nixosConfigurations)
+  // mergeAttrsList (mapAttrsToList hostChecks sameArchHosts)

@@ -43,7 +43,7 @@
     "networking/reality-proxy/harness.rs"
     "networking/reality-proxy/reality-link.rs"
     "repo/eval-stats.rs"
-    "repo/lint.rs"
+    rust.lintSrc
     "stella/nvme.rs"
   ];
 
@@ -75,6 +75,7 @@
     libSrc = "lib/json.rs";
     jsonBins = jsonBinSources;
     plainBins = plainBinSources;
+    modules = rust.moduleSources;
     harnessJsonBins = ["networking/reality-proxy/reality-link.rs"];
     harnessPlainBins = ["signed-upgrade/upgrade.rs"];
   };
@@ -388,7 +389,7 @@ in
     nix-unit-tests = mkNixUnitTest "nix-unit-tests" nixUnitTests;
     nixos-eval-stats = mkJsonRustTest "nixos-eval-stats" "repo/eval-stats.rs";
     nixos-json = mkRustTest "nixos-json" "lib/json.rs";
-    nixos-lint = mkJsonRustTest "nixos-lint" "repo/lint.rs";
+    nixos-lint = mkJsonRustTest "nixos-lint" rust.lintSrc;
     nixos-task = mkRustTest "nixos-task" "repo/task.rs";
     stella-nvme = mkJsonRustTest "stella-nvme" "stella/nvme.rs";
     stella-rapl = mkRustTest "stella-rapl" "stella/rapl.rs";

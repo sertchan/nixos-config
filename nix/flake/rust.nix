@@ -2,13 +2,26 @@ let
   edition = "2024";
   rustRoot = ../../rust;
   jsonSrc = rustRoot + "/lib/json.rs";
+  lintSrc = "repo/lint/main.rs";
+  lintModules = map (name: "repo/lint/${name}.rs") [
+    "commits"
+    "git"
+    "hooks"
+    "lockfile"
+    "rust"
+    "sources"
+  ];
+  moduleSources = lintModules;
   resolveSrc = lib: src:
     if builtins.isPath src
     then src
     else let
-      filtered = lib.fileset.toSource {
+      inherit (lib.fileset) toSource unions;
+      inherit (lib.lists) optionals;
+      files = [src] ++ optionals (src == lintSrc) lintModules;
+      filtered = toSource {
         root = rustRoot;
-        fileset = rustRoot + "/${src}";
+        fileset = unions (map (file: rustRoot + "/${file}") files);
       };
     in "${filtered}/${src}";
 
@@ -202,5 +215,5 @@ let
       touch "$out"
     '';
 in {
-  inherit edition rustRoot jsonSrc cfgFlags clippyFlags mkJsonLib mkRustTool mkRustTest mkRustClippy;
+  inherit edition rustRoot jsonSrc lintSrc moduleSources cfgFlags clippyFlags mkJsonLib mkRustTool mkRustTest mkRustClippy;
 }

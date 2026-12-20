@@ -7,7 +7,7 @@
   lint = rust.mkRustTool {
     inherit pkgs;
     name = "nixos-lint";
-    src = "repo/lint.rs";
+    src = rust.lintSrc;
     useJson = true;
     env.GIT_BIN = getExe pkgs.gitMinimal;
   };

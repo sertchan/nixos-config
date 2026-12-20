@@ -465,6 +465,7 @@ fn valid_scope_item(item: &str) -> bool {
             | "rust"
             | "parts"
             | "hosts"
+            | "systems"
             | "modules"
             | "core"
             | "desktop"

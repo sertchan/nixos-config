@@ -22,7 +22,7 @@ Home Manager runs as a NixOS module, so system and my user environment come out 
 
 > [!CAUTION]
 > This is one device's configuration at the moment, and not a turnkey distro installer. Hardware facts,
-> disk layout, timezone and `modules.system.mainUser` live under `nix/hosts/arda-nirvana/`.
+> disk layout, timezone and `modules.system.mainUser` live under `nix/systems/arda-nirvana/`.
 > Do not point an installer at it and expect a bootable system. You can adopt it for your device, though
 >
 > Installation is left to the manuals on purpose. The [Nix][nix], [NixOS][nixos],
@@ -48,7 +48,7 @@ Home Manager runs as a NixOS module, so system and my user environment come out 
 | --- | --- |
 | [flake.nix](flake.nix) | Declares inputs and delegates to [nix/](nix) |
 | [nix/flake/](nix/flake) | Checks, formatter, Rust builder, dev shell and git hooks ([index](nix/flake/README.md)) |
-| [nix/hosts/](nix/hosts) | Machine registry and host facts ([index](nix/hosts/README.md)) |
+| [nix/systems/](nix/systems) | Machine registry and host facts ([index](nix/systems/README.md)) |
 | [nix/modules/](nix/modules) | NixOS modules ([index](nix/modules/README.md)) |
 | [nix/homes/](nix/homes) | Home Manager trees per user ([index](nix/homes/seyhan/README.md)) |
 | [rust/](rust) | Edition 2024 Rust helpers and repo tools ([index](rust/README.md)) |

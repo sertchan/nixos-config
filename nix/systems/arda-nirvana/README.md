@@ -1,4 +1,4 @@
-# nix/hosts/arda-nirvana
+# nix/systems/arda-nirvana
 
 ```nix
 ./default.nix # hostname, timezone, enabled profiles and services for this laptop

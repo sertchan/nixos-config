@@ -26,7 +26,7 @@
   rust = import ./flake/rust.nix;
   packagesFor = forEachSystem (pkgs: import ./flake/packages.nix {inherit pkgs rust;});
 in {
-  nixosConfigurations = import ./hosts {inherit inputs freePkgsFor pkgsFor rust;};
+  nixosConfigurations = import ./systems {inherit inputs freePkgsFor pkgsFor rust;};
   nixosModules = import ./flake/modules.nix {inherit rust;};
   packages = packagesFor;
   apps =

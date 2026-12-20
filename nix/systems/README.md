@@ -1,4 +1,4 @@
-# nix/hosts
+# nix/systems
 
 ```nix
 ./default.nix  # machine registry, only place that pulls from nix/modules

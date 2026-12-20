@@ -1,5 +1,6 @@
 {
   pkgs,
+  packages,
   rust,
 }: let
   inherit (pkgs.lib.meta) getExe;
@@ -18,6 +19,7 @@ in
       pkgs.stylua
       pkgs.treefmt
       lint
+      packages.nixos-task
       preCommit
       commitMsg
       prePush

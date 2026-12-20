@@ -54,6 +54,7 @@
     "repo/fmt.rs"
     "repo/pre-commit.rs"
     "repo/pre-push.rs"
+    "repo/task.rs"
     "signed-upgrade/harness.rs"
     "signed-upgrade/upgrade.rs"
     "stella/perf.rs"
@@ -155,6 +156,49 @@
     ++ optionals (elem "networkmanager" vpsConfig.users.users.admin.extraGroups) [
       "expected headless VPS user to omit networkmanager group when NetworkManager is disabled"
     ];
+
+  externalConsumer = inputs.nixpkgs.lib.nixosSystem {
+    modules = [
+      self.nixosModules.default
+      {
+        nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
+        boot.loader.grub.enable = false;
+        fileSystems."/" = {
+          device = "/dev/vda1";
+          fsType = "ext4";
+        };
+        system.stateVersion = inputs.nixpkgs.lib.trivial.release;
+        modules = {
+          device.wiredInterface = "eth0";
+          system.mainUser = "ops";
+          services = {
+            realityProxy = {
+              enable = true;
+              endpoint = "edge.example.com";
+              users.client = {};
+            };
+            trafficShaping = {
+              enable = true;
+              interface = "eth0";
+              uploadKbit = 50000;
+              burstBytes = 2500000;
+            };
+          };
+        };
+      }
+    ];
+  };
+
+  externalConfig = externalConsumer.config;
+  externalErrors =
+    (map (a: a.message) (filter (a: !a.assertion) externalConfig.assertions))
+    ++ externalConfig.warnings
+    ++ optionals (!externalConfig.services.sing-box.enable) [
+      "expected exported realityProxy module to enable sing-box"
+    ]
+    ++ optionals (!(externalConfig.systemd.services ? traffic-shaping)) [
+      "expected exported trafficShaping module to define traffic-shaping service"
+    ];
 in
   {
     formatting = mkCheck "formatting" [pkgs.alejandra] "alejandra --check ${self}";
@@ -163,6 +207,7 @@ in
     rust-clippy = mkCheck "rust-clippy" [pkgs.clippy pkgs.gcc pkgs.rustc] "${getExe lintBin} rust-clippy ${self}/rust ${clippyManifest}";
     nixos-json = mkRustTest "nixos-json" "lib/json.rs";
     nixos-lint = mkJsonRustTest "nixos-lint" "repo/lint.rs";
+    nixos-task = mkRustTest "nixos-task" "repo/task.rs";
     stella-nvme = mkJsonRustTest "stella-nvme" "stella/nvme.rs";
     stella-rapl = mkRustTest "stella-rapl" "stella/rapl.rs";
     stella-perf = mkRustTest "stella-perf" "stella/perf.rs";
@@ -191,6 +236,13 @@ in
     '';
     standalone-proxy-host = mkCheck "standalone-proxy-host" [] ''
       errors=${pkgs.writeText "standalone-vps-errors" (concatLines vpsErrors)}
+      if [ -s "$errors" ]; then
+        cat "$errors" >&2
+        exit 1
+      fi
+    '';
+    exported-modules = mkCheck "exported-modules" [] ''
+      errors=${pkgs.writeText "exported-modules-errors" (concatLines externalErrors)}
       if [ -s "$errors" ]; then
         cat "$errors" >&2
         exit 1

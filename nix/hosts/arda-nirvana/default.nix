@@ -12,6 +12,7 @@ in {
   ];
 
   networking.hostName = "arda-nirvana";
+  nixpkgs.config.allowUnfree = true;
   time.timeZone = "Europe/Istanbul";
 
   modules = {

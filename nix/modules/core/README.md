@@ -4,7 +4,7 @@
 ./default.nix      # imports everything in this folder
 ./boot.nix         # latest kernel and systemd-boot defaults
 ./networking.nix   # nftables, networkmanager, tcp bbr/fq tuning, ntpd-rs over nts, resolved
-./nix-settings.nix # flakes, local registry, nh clean, store optimise, cachix and nh flake path
+./nix-settings.nix # flakes, local registry, nh clean, keep-outputs, cachix and optional token include
 ./packages.nix     # base system cli tools (curl, dig, mtr, tcpdump, smartmontools, etc)
 ./security.nix     # sudo wheel-only, kernel hardening sysctls and disabled coredumps
 ./shell.nix        # system zsh setup

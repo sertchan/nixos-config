@@ -5,7 +5,7 @@
   ...
 }: let
   inherit (lib.attrsets) optionalAttrs;
-  inherit (lib.modules) mkDefault mkIf;
+  inherit (lib.modules) mkDefault mkIf mkMerge;
 
   sys = config.modules.system;
   mib = 1024 * 1024;
@@ -13,11 +13,15 @@
   downloadBufferBytes = 64 * mib;
   collectBelow = 5 * gib;
   stopCollectingAt = 10 * gib;
+  extraSubstituters = [
+    "https://nix-community.cachix.org"
+  ];
 in {
   nix = {
     channel.enable = false;
     daemonCPUSchedPolicy = "batch";
     daemonIOSchedClass = "idle";
+    extraOptions = "!include /var/lib/secrets/nix-access-tokens.conf";
 
     registry = optionalAttrs (inputs ? self) {
       nixos-config.flake = inputs.self;
@@ -43,11 +47,11 @@ in {
       http-connections = 50;
       log-lines = 30;
       keep-going = true;
+      keep-outputs = true;
       min-free = collectBelow;
       max-free = stopCollectingAt;
-      extra-substituters = [
-        "https://nix-community.cachix.org"
-      ];
+      extra-substituters = extraSubstituters;
+      trusted-substituters = extraSubstituters;
       extra-trusted-public-keys = [
         "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
       ];
@@ -59,17 +63,20 @@ in {
     };
   };
 
-  nixpkgs.config.allowUnfree = true;
+  systemd = mkMerge [
+    (mkIf config.programs.nh.clean.enable {
+      services.nh-clean.serviceConfig = {
+        Nice = 19;
+        CPUSchedulingPolicy = "idle";
+        IOSchedulingClass = "idle";
+      };
 
-  systemd = mkIf config.programs.nh.clean.enable {
-    services.nh-clean.serviceConfig = {
-      Nice = 19;
-      CPUSchedulingPolicy = "idle";
-      IOSchedulingClass = "idle";
-    };
-
-    timers.nh-clean.timerConfig.RandomizedDelaySec = "30min";
-  };
+      timers.nh-clean.timerConfig.RandomizedDelaySec = "30min";
+    })
+    (mkIf (!config.nix.channel.enable) {
+      tmpfiles.settings."10-nix-channels"."/root/.nix-defexpr/channels".R = {};
+    })
+  ];
 
   programs.nh = {
     enable = true;

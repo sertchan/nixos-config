@@ -14,6 +14,7 @@
     markdownlint-cli2
     marksman
     nil
+    nixd
     prettierd
     pyright
     ripgrep

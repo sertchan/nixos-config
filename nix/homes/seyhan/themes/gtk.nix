@@ -38,10 +38,13 @@ in {
 
   dconf = {
     enable = osConfig.programs.dconf.enable;
-    settings."org/gnome/desktop/interface" = {
-      color-scheme = "prefer-dark";
-      gtk-theme = themeName;
-      icon-theme = iconThemeName;
+    settings = {
+      "org/gnome/desktop/interface" = {
+        color-scheme = "prefer-dark";
+        gtk-theme = themeName;
+        icon-theme = iconThemeName;
+      };
+      "org/gnome/desktop/wm/preferences".button-layout = "appmenu:";
     };
   };
 }

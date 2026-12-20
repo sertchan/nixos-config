@@ -18,6 +18,8 @@ in {
       window-padding-x = windowPadding;
       window-padding-y = windowPadding;
       window-padding-balance = true;
+      window-padding-color = "extend";
+      shell-integration-features = "ssh-env";
       background = removePrefix "#" colors.base;
       foreground = "d5d9d5";
       selection-background = "2d4f67";

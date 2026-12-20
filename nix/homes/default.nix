@@ -6,6 +6,7 @@
 }: let
   inherit (builtins) filter pathExists;
   inherit (lib.attrsets) genAttrs;
+  inherit (lib.modules) mkForce;
 
   homeUsers = filter (user: pathExists (./. + "/${user}")) config.modules.system.users;
 in {
@@ -15,7 +16,21 @@ in {
     useUserPackages = true;
     extraSpecialArgs = {inherit rust;};
     backupFileExtension = "backup";
-    sharedModules = [{programs.home-manager.enable = true;}];
+    sharedModules = [
+      ({osConfig, ...}: {
+        home = {
+          fileActivator = "putter";
+          stateVersion = osConfig.system.stateVersion;
+        };
+        manual = {
+          html.enable = false;
+          json.enable = false;
+          manpages.enable = false;
+        };
+        programs.home-manager.enable = true;
+        xdg.portal.enable = mkForce false;
+      })
+    ];
     users = genAttrs homeUsers (user: ./. + "/${user}");
   };
 }

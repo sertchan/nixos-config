@@ -7,6 +7,7 @@
     ./neovim
     ./obs
     ./shared.nix
+    ./ssh
     ./starship
     ./t3code
   ];

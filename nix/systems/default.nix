@@ -11,15 +11,19 @@
   modulePath = ../modules;
 
   core = [
+    inputs.sops-nix.nixosModules.sops
     (modulePath + /options/device.nix)
+    (modulePath + /options/fleet.nix)
     (modulePath + /options/system.nix)
     (modulePath + /options/style.nix)
     (modulePath + /core)
   ];
 
   services = {
+    openssh = modulePath + /services/networking/openssh.nix;
     pihole = modulePath + /services/networking/pihole;
     realityProxy = modulePath + /services/networking/reality-proxy;
+    secrets = modulePath + /services/secrets.nix;
     signedUpgrade = modulePath + /services/signed-upgrade;
     stella = modulePath + /services/stella;
     trafficShaping = modulePath + /services/networking/traffic-shaping.nix;
@@ -28,6 +32,7 @@
   };
 
   profiles = {
+    cloud = modulePath + /profiles/cloud.nix;
     headless = modulePath + /profiles/headless.nix;
     turkTelekom = modulePath + /profiles/isp/turk-telekom.nix;
   };
@@ -54,6 +59,14 @@ in {
         hardware.intelGpu
         hardware.intelWifi
       ]
+    ];
+  };
+
+  installer = inputs.nixpkgs.lib.nixosSystem {
+    specialArgs = {inherit inputs;};
+    modules = [
+      {nixpkgs.hostPlatform = "x86_64-linux";}
+      (modulePath + /iso)
     ];
   };
 }

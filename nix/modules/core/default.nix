@@ -1,6 +1,7 @@
 {
   imports = [
     ./boot.nix
+    ./emulation.nix
     ./networking.nix
     ./nix-settings.nix
     ./packages.nix

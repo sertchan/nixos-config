@@ -15,6 +15,9 @@
           config = {
             inherit allowUnfree;
             allowAliases = false;
+            allowBroken = false;
+            allowUnsupportedSystem = false;
+            permittedInsecurePackages = [];
           };
         }
     );
@@ -27,7 +30,7 @@
   packagesFor = forEachSystem (pkgs: import ./flake/packages.nix {inherit pkgs rust;});
 in {
   nixosConfigurations = import ./systems {inherit inputs freePkgsFor pkgsFor rust;};
-  nixosModules = import ./flake/modules.nix {inherit rust;};
+  nixosModules = import ./flake/modules.nix {inherit inputs rust;};
   packages = packagesFor;
   apps =
     mapAttrs (system: pkgs:

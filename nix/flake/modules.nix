@@ -1,4 +1,7 @@
-{rust}: let
+{
+  inputs,
+  rust,
+}: let
   modulePath = ../modules;
 
   optionsDevice = modulePath + /options/device.nix;
@@ -40,9 +43,34 @@
     (modulePath + /services/networking/zapret)
   ];
 
+  cloud = {
+    imports = [
+      (modulePath + /profiles/cloud.nix)
+    ];
+  };
+
+  emulation = {
+    imports = [
+      (modulePath + /core/emulation.nix)
+    ];
+  };
+
   headless = {
     imports = [
       (modulePath + /profiles/headless.nix)
+    ];
+  };
+
+  openssh = {
+    imports = [
+      (modulePath + /services/networking/openssh.nix)
+    ];
+  };
+
+  secrets = {
+    imports = [
+      inputs.sops-nix.nixosModules.sops
+      (modulePath + /services/secrets.nix)
     ];
   };
 
@@ -56,9 +84,13 @@
 
   default = {
     imports = [
+      cloud
+      emulation
       headless
+      openssh
       pihole
       realityProxy
+      secrets
       signedUpgrade
       stella
       trafficShaping
@@ -68,10 +100,14 @@
   };
 in {
   inherit
+    cloud
     default
+    emulation
     headless
+    openssh
     pihole
     realityProxy
+    secrets
     signedUpgrade
     stella
     trafficShaping

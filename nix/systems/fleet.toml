@@ -1,0 +1,4 @@
+[arda-nirvana]
+arch = "x86_64-linux"
+role = "workstation"
+location = "home"

@@ -2,7 +2,7 @@
 
 ```nix
 ./default.nix # imports all program modules
-./shared.nix  # one-line enabled tools (bat, btop, eza, fd, jaq, mpv, ripgrep, vesktop, zoxide, zsh, etc)
+./shared.nix  # one-line enabled tools (bat, btop, direnv, eza, fd, jaq, mpv, ripgrep, vesktop, zoxide, zsh, etc)
 ./cargo       # cargo-sweep and mold linker config for rust builds
 ./firefox     # firefox prefs, extensions, ui tweaks and privacy settings
 ./git         # git identity and default gpg commit signing

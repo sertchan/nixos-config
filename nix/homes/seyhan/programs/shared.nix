@@ -4,6 +4,11 @@
   programs = {
     bat.enable = true;
     btop.enable = true;
+    direnv = {
+      enable = true;
+      enableGitIntegration = true;
+      silent = true;
+    };
     eza.enable = true;
     fastfetch.enable = true;
     fd.enable = true;

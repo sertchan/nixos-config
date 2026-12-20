@@ -3,19 +3,20 @@
   lib,
   ...
 }: let
-  inherit (lib.modules) mkDefault mkIf mkRemovedOptionModule;
+  inherit (lib.modules) mkDefault mkIf mkRemovedOptionModule mkRenamedOptionModule;
   inherit (lib.options) mkEnableOption mkOption;
   inherit (lib.types) ints;
 
-  cfg = config.modules.profiles.turkTelekom;
+  cfg = config.modules.profiles.isp.turkTelekom;
 in {
   imports = [
     (mkRemovedOptionModule ["modules" "services" "ipv4Only"] ''
-      Merged into modules.profiles.turkTelekom. Enable that instead
+      Merged into modules.profiles.isp.turkTelekom. Enable that instead
     '')
+    (mkRenamedOptionModule ["modules" "profiles" "turkTelekom"] ["modules" "profiles" "isp" "turkTelekom"])
   ];
 
-  options.modules.profiles.turkTelekom = {
+  options.modules.profiles.isp.turkTelekom = {
     enable = mkEnableOption "Turk Telekom defaults (zapret + IPv4-first outbound routing)";
 
     ipv6RouteTable = mkOption {

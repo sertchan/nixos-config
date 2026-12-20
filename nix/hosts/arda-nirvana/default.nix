@@ -22,7 +22,7 @@ in {
       wiredInterface = "enp6s0";
     };
 
-    profiles.turkTelekom.enable = true;
+    profiles.isp.turkTelekom.enable = true;
 
     services = {
       stella.enable = true;

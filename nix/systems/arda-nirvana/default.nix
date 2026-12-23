@@ -58,6 +58,7 @@ in {
       realityProxy = {
         enable = true;
         endpoint = "seyhan.mooo.com";
+        addressStrategy = "ipv4_only";
         website = {
           enable = true;
           title = user;

@@ -84,6 +84,7 @@ in {
             restricted = true;
           };
           router = {
+            hostnames = ["router.home" "cudy.net"];
             address = "10.53.0.82";
             tunnelPort = 80;
             targetAddress = "192.168.10.1";

@@ -11,6 +11,7 @@
 
   secretDir = "/var/lib/sing-box/reality";
   anyAddress = "::";
+  anyIPv6 = "::/0";
   loopback = "127.0.0.1";
   firstInnerPort = 44300;
   sniffedProtocols = ["tls"];
@@ -252,6 +253,12 @@
           strategy = addressStrategy;
         })
         devices
+        ++ optionals (addressStrategy == "ipv4_only") [
+          {
+            ip_cidr = [anyIPv6];
+            action = "reject";
+          }
+        ]
         ++ [
           {
             ip_is_private = true;

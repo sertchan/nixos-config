@@ -103,7 +103,7 @@ in {
     addressStrategy = mkOption {
       type = enum addressStrategies;
       default = "prefer_ipv6";
-      description = "DNS address family preference in sing-box";
+      description = "Address family sing-box uses for client traffic. The value ipv4_only also rejects connections to IPv6 addresses";
     };
 
     localForwards = mkOption {

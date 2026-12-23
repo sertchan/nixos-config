@@ -4,7 +4,7 @@
 
   inherit (config.modules.services) pihole;
 
-  ownDevice.allowedForwards = ["t3code" "router" "valetudo"];
+  ownDevice.allowedForwards = ["t3code" "openwrt" "valetudo"];
 in {
   imports = [
     ./system.nix
@@ -83,8 +83,8 @@ in {
             targetPort = 3773;
             restricted = true;
           };
-          router = {
-            hostnames = ["router.home" "cudy.net"];
+          openwrt = {
+            hostnames = ["openwrt.home" "cudy.net"];
             address = "10.53.0.82";
             tunnelPort = 80;
             targetAddress = "192.168.10.1";

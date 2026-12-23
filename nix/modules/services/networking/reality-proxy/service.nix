@@ -120,10 +120,18 @@ in {
             description = "Tunnel TCP port for this forward";
           };
 
+          targetAddress = mkOption {
+            type = str;
+            default = shared.loopback;
+            defaultText = "127.0.0.1";
+            example = "192.168.1.1";
+            description = "Address receiving forwarded traffic. Any address outside this machine needs restricted";
+          };
+
           targetPort = mkOption {
             type = port;
             example = 8053;
-            description = "Local 127.0.0.1 TCP port receiving forwarded traffic";
+            description = "TCP port on targetAddress receiving forwarded traffic";
           };
 
           restricted = mkOption {
@@ -134,7 +142,7 @@ in {
         };
       });
       default = {};
-      description = "Localhost TCP ports exposed inside the encrypted tunnel";
+      description = "TCP ports of this machine or its LAN exposed inside the encrypted tunnel";
     };
 
     users = mkOption {
@@ -205,6 +213,10 @@ in {
       {
         assertion = length forwardEndpoints == length (unique forwardEndpoints);
         message = "Two realityProxy.localForwards entries share the same address and tunnelPort";
+      }
+      {
+        assertion = all (fwd: fwd.targetAddress == shared.loopback || fwd.restricted) (attrValues cfg.localForwards);
+        message = "A realityProxy.localForwards entry leaves this machine but is open to every client. Set restricted = true on it";
       }
     ];
 

@@ -83,7 +83,7 @@
         port = [fwd.tunnelPort];
         action = "route";
         outbound = "direct";
-        override_address = loopback;
+        override_address = fwd.targetAddress;
         override_port = fwd.targetPort;
       };
     in
@@ -357,7 +357,7 @@
     };
   };
 in {
-  inherit secretDir servicePort deviceAddress deviceHost mkSettings mkClientProfile;
+  inherit loopback secretDir servicePort deviceAddress deviceHost mkSettings mkClientProfile;
   user = config.users.users.sing-box.name;
   group = config.users.groups.sing-box.name;
 }

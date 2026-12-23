@@ -99,6 +99,9 @@ fn build_expected_restricted(forwards: &Json, clients: &Json) -> Result<Vec<Json
         let Some(tunnel_port) = fwd.get("tunnelPort").and_then(Json::as_u128) else {
             return Err(format!("forward {name} missing tunnelPort"));
         };
+        let Some(target_address) = fwd.get("targetAddress").and_then(Json::as_str) else {
+            return Err(format!("forward {name} missing targetAddress"));
+        };
         let Some(target_port) = fwd.get("targetPort").and_then(Json::as_u128) else {
             return Err(format!("forward {name} missing targetPort"));
         };
@@ -118,7 +121,7 @@ fn build_expected_restricted(forwards: &Json, clients: &Json) -> Result<Vec<Json
             ("outbound".to_owned(), Json::Str("direct".to_owned())),
             (
                 "override_address".to_owned(),
-                Json::Str("127.0.0.1".to_owned()),
+                Json::Str(target_address.to_owned()),
             ),
             (
                 "override_port".to_owned(),
@@ -360,15 +363,19 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
+    fn forwards_with_target(target: &str) -> Json {
+        let raw = format!(
+            r#"{{
+                "admin": {{"address": "10.0.0.1", "tunnelPort": 8443, "targetAddress": "{target}", "targetPort": 8080, "restricted": true}},
+                "open": {{"address": "10.0.0.2", "tunnelPort": 80, "targetAddress": "127.0.0.1", "targetPort": 80, "restricted": false}}
+            }}"#
+        );
+        parse_json(raw.as_bytes()).unwrap()
+    }
+
     #[test]
     fn verifies_restricted_forwards_and_rejects_drift() {
-        let forwards = parse_json(
-            br#"{
-                "admin": {"address": "10.0.0.1", "tunnelPort": 8443, "targetPort": 8080, "restricted": true},
-                "open": {"address": "10.0.0.2", "tunnelPort": 80, "targetPort": 80, "restricted": false}
-            }"#,
-        )
-        .unwrap();
+        let forwards = forwards_with_target("192.168.1.1");
         let clients = parse_json(
             br#"{
                 "alice": {"allowedForwards": ["admin"]},
@@ -395,7 +402,7 @@ mod tests {
                             "port": [8443],
                             "action": "route",
                             "outbound": "direct",
-                            "override_address": "127.0.0.1",
+                            "override_address": "192.168.1.1",
                             "override_port": 8080
                         },
                         {"ip_is_private": true, "action": "reject"}
@@ -419,7 +426,7 @@ mod tests {
                             "port": [8443],
                             "action": "route",
                             "outbound": "direct",
-                            "override_address": "127.0.0.1",
+                            "override_address": "192.168.1.1",
                             "override_port": 8080
                         },
                         {"ip_is_private": true, "action": "reject"}
@@ -429,5 +436,8 @@ mod tests {
         )
         .unwrap();
         assert!(verify_server_routes(&tampered, &forwards, &clients, &closed).is_err());
+
+        let retargeted = forwards_with_target("192.168.1.2");
+        assert!(verify_server_routes(&server, &retargeted, &clients, &closed).is_err());
     }
 }

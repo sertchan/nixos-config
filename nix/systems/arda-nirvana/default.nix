@@ -4,7 +4,7 @@
 
   inherit (config.modules.services) pihole;
 
-  t3Client.allowedForwards = ["t3code"];
+  ownDevice.allowedForwards = ["t3code" "router"];
 in {
   imports = [
     ./system.nix
@@ -83,11 +83,18 @@ in {
             targetPort = 3773;
             restricted = true;
           };
+          router = {
+            address = "10.53.0.82";
+            tunnelPort = 80;
+            targetAddress = "192.168.10.1";
+            targetPort = 80;
+            restricted = true;
+          };
         };
         users = {
-          "Arda iPhone 13" = t3Client;
-          "Arda iPad Pro 11-inch M5" = t3Client;
-          "Arda Galaxy Tab S9 Ultra" = t3Client // {fingerprint = "chrome";};
+          "Arda iPhone 13" = ownDevice;
+          "Arda iPad Pro 11-inch M5" = ownDevice;
+          "Arda Galaxy Tab S9 Ultra" = ownDevice // {fingerprint = "chrome";};
         };
       };
     };

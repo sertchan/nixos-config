@@ -3,7 +3,7 @@
   lib,
   ...
 }: let
-  inherit (builtins) attrNames attrValues length listToAttrs match;
+  inherit (builtins) attrNames attrValues concatMap length listToAttrs match;
   inherit (lib.attrsets) mapAttrsToList nameValuePair;
   inherit (lib.lists) all any imap0 unique;
   inherit (lib.modules) mkForce mkIf mkRemovedOptionModule mkRenamedOptionModule;
@@ -22,6 +22,7 @@
   addressStrategies = ["prefer_ipv4" "prefer_ipv6" "ipv4_only" "ipv6_only"];
   clientName = "[A-Za-z0-9]([A-Za-z0-9 ._-]*[A-Za-z0-9])?";
   forwardEndpoints = mapAttrsToList (_: fwd: "${fwd.address}:${toString fwd.tunnelPort}") cfg.localForwards;
+  forwardHostnames = concatMap (fwd: fwd.hostnames) (attrValues cfg.localForwards);
 in {
   imports = [
     (mkRemovedOptionModule ["modules" "services" "wireguardServer"] ''
@@ -106,8 +107,16 @@ in {
     };
 
     localForwards = mkOption {
-      type = attrsOf (submodule {
+      type = attrsOf (submodule ({name, ...}: {
         options = {
+          hostnames = mkOption {
+            type = listOf str;
+            default = ["${name}.home"];
+            defaultText = literalExpression ''["<name>.home"]'';
+            example = ["router.home" "router.example"];
+            description = "Names clients can open on port ${toString shared.httpPort} instead of the tunnel IP";
+          };
+
           address = mkOption {
             type = str;
             example = "10.53.0.80";
@@ -140,7 +149,7 @@ in {
             description = "Limit access to clients listing this forward in allowedForwards";
           };
         };
-      });
+      }));
       default = {};
       description = "TCP ports of this machine or its LAN exposed inside the encrypted tunnel";
     };
@@ -213,6 +222,10 @@ in {
       {
         assertion = length forwardEndpoints == length (unique forwardEndpoints);
         message = "Two realityProxy.localForwards entries share the same address and tunnelPort";
+      }
+      {
+        assertion = length forwardHostnames == length (unique forwardHostnames);
+        message = "Two realityProxy.localForwards entries share a hostname. Give each forward its own hostnames";
       }
       {
         assertion = all (fwd: fwd.targetAddress == shared.loopback || fwd.restricted) (attrValues cfg.localForwards);

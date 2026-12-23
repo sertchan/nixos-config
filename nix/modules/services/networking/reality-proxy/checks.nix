@@ -54,7 +54,7 @@
   };
   closedRules = json.generate "reality-closed-rules.json" closedSettings.route.rules;
   forwardSpec = json.generate "reality-forwards.json" (mapAttrs (_: fwd: {
-      inherit (fwd) address tunnelPort targetAddress targetPort restricted;
+      inherit (fwd) address hostnames tunnelPort targetAddress targetPort restricted;
     })
     cfg.localForwards);
   clientPermissions = json.generate "reality-client-permissions.json" (mapAttrs (_: user: {inherit (user) allowedForwards;}) testClients);

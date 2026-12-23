@@ -16,6 +16,8 @@ const RENDER_BIN: &str = match option_env!("RENDER_BIN") {
     None => "reality-link-render",
 };
 
+const HOSTNAME_PORT: &str = "80";
+
 fn parse_keypair(output: &str) -> Result<(&str, &str), String> {
     let mut private_key = None;
     let mut public_key = None;
@@ -66,6 +68,15 @@ fn is_restricted_route(rule: &Json) -> bool {
     rule.get("auth_user").is_some() && rule.get("action").and_then(Json::as_str) == Some("route")
 }
 
+fn string_array(values: &[&str]) -> Json {
+    Json::Array(
+        values
+            .iter()
+            .map(|value| Json::Str((*value).to_owned()))
+            .collect(),
+    )
+}
+
 fn build_expected_restricted(forwards: &Json, clients: &Json) -> Result<Vec<Json>, String> {
     let Some(forward_entries) = forwards.as_object() else {
         return Err("forwards spec must be a JSON object".to_owned());
@@ -86,7 +97,7 @@ fn build_expected_restricted(forwards: &Json, clients: &Json) -> Result<Vec<Json
                 .and_then(Json::as_array)
                 .is_some_and(|list| list.iter().any(|item| item.as_str() == Some(name.as_str())));
             if has_forward {
-                allowed.push(Json::Str(client_name.clone()));
+                allowed.push(client_name.as_str());
             }
         }
         if allowed.is_empty() {
@@ -106,28 +117,45 @@ fn build_expected_restricted(forwards: &Json, clients: &Json) -> Result<Vec<Json
             return Err(format!("forward {name} missing targetPort"));
         };
 
-        expected.push(Json::Object(vec![
-            ("auth_user".to_owned(), Json::Array(allowed)),
-            ("network".to_owned(), Json::Str("tcp".to_owned())),
-            (
-                "ip_cidr".to_owned(),
-                Json::Array(vec![Json::Str(format!("{addr}/32"))]),
-            ),
-            (
-                "port".to_owned(),
-                Json::Array(vec![Json::Number(tunnel_port.to_string())]),
-            ),
-            ("action".to_owned(), Json::Str("route".to_owned())),
-            ("outbound".to_owned(), Json::Str("direct".to_owned())),
-            (
-                "override_address".to_owned(),
-                Json::Str(target_address.to_owned()),
-            ),
-            (
-                "override_port".to_owned(),
-                Json::Number(target_port.to_string()),
-            ),
-        ]));
+        let Some(hostnames) = fwd
+            .get("hostnames")
+            .and_then(Json::as_array)
+            .and_then(|list| list.iter().map(Json::as_str).collect::<Option<Vec<_>>>())
+        else {
+            return Err(format!("forward {name} missing hostnames"));
+        };
+
+        let expected_rule = |matcher: &str, values: &[&str], port: String| {
+            Json::Object(vec![
+                ("auth_user".to_owned(), string_array(&allowed)),
+                ("network".to_owned(), Json::Str("tcp".to_owned())),
+                (matcher.to_owned(), string_array(values)),
+                ("port".to_owned(), Json::Array(vec![Json::Number(port)])),
+                ("action".to_owned(), Json::Str("route".to_owned())),
+                ("outbound".to_owned(), Json::Str("direct".to_owned())),
+                (
+                    "override_address".to_owned(),
+                    Json::Str(target_address.to_owned()),
+                ),
+                (
+                    "override_port".to_owned(),
+                    Json::Number(target_port.to_string()),
+                ),
+            ])
+        };
+
+        expected.push(expected_rule(
+            "ip_cidr",
+            &[&format!("{addr}/32")],
+            tunnel_port.to_string(),
+        ));
+        if !hostnames.is_empty() {
+            expected.push(expected_rule(
+                "domain",
+                &hostnames,
+                HOSTNAME_PORT.to_owned(),
+            ));
+        }
     }
     Ok(expected)
 }
@@ -366,8 +394,42 @@ mod tests {
     fn forwards_with_target(target: &str) -> Json {
         let raw = format!(
             r#"{{
-                "admin": {{"address": "10.0.0.1", "tunnelPort": 8443, "targetAddress": "{target}", "targetPort": 8080, "restricted": true}},
-                "open": {{"address": "10.0.0.2", "tunnelPort": 80, "targetAddress": "127.0.0.1", "targetPort": 80, "restricted": false}}
+                "admin": {{"address": "10.0.0.1", "hostnames": ["admin.home"], "tunnelPort": 8443, "targetAddress": "{target}", "targetPort": 8080, "restricted": true}},
+                "open": {{"address": "10.0.0.2", "hostnames": ["open.home"], "tunnelPort": 80, "targetAddress": "127.0.0.1", "targetPort": 80, "restricted": false}}
+            }}"#
+        );
+        parse_json(raw.as_bytes()).unwrap()
+    }
+
+    fn server_with(address_users: &str, hostname_users: &str) -> Json {
+        let raw = format!(
+            r#"{{
+                "route": {{
+                    "rules": [
+                        {{"port": [53], "action": "hijack-dns"}},
+                        {{
+                            "auth_user": {address_users},
+                            "network": "tcp",
+                            "ip_cidr": ["10.0.0.1/32"],
+                            "port": [8443],
+                            "action": "route",
+                            "outbound": "direct",
+                            "override_address": "192.168.1.1",
+                            "override_port": 8080
+                        }},
+                        {{
+                            "auth_user": {hostname_users},
+                            "network": "tcp",
+                            "domain": ["admin.home"],
+                            "port": [80],
+                            "action": "route",
+                            "outbound": "direct",
+                            "override_address": "192.168.1.1",
+                            "override_port": 8080
+                        }},
+                        {{"ip_is_private": true, "action": "reject"}}
+                    ]
+                }}
             }}"#
         );
         parse_json(raw.as_bytes()).unwrap()
@@ -390,52 +452,16 @@ mod tests {
             ]"#,
         )
         .unwrap();
-        let server = parse_json(
-            br#"{
-                "route": {
-                    "rules": [
-                        {"port": [53], "action": "hijack-dns"},
-                        {
-                            "auth_user": ["alice"],
-                            "network": "tcp",
-                            "ip_cidr": ["10.0.0.1/32"],
-                            "port": [8443],
-                            "action": "route",
-                            "outbound": "direct",
-                            "override_address": "192.168.1.1",
-                            "override_port": 8080
-                        },
-                        {"ip_is_private": true, "action": "reject"}
-                    ]
-                }
-            }"#,
-        )
-        .unwrap();
+        let server = server_with(r#"["alice"]"#, r#"["alice"]"#);
 
         assert!(verify_server_routes(&server, &forwards, &clients, &closed).is_ok());
 
-        let tampered = parse_json(
-            br#"{
-                "route": {
-                    "rules": [
-                        {"port": [53], "action": "hijack-dns"},
-                        {
-                            "auth_user": ["alice", "bob"],
-                            "network": "tcp",
-                            "ip_cidr": ["10.0.0.1/32"],
-                            "port": [8443],
-                            "action": "route",
-                            "outbound": "direct",
-                            "override_address": "192.168.1.1",
-                            "override_port": 8080
-                        },
-                        {"ip_is_private": true, "action": "reject"}
-                    ]
-                }
-            }"#,
-        )
-        .unwrap();
-        assert!(verify_server_routes(&tampered, &forwards, &clients, &closed).is_err());
+        for tampered in [
+            server_with(r#"["alice", "bob"]"#, r#"["alice"]"#),
+            server_with(r#"["alice"]"#, r#"["alice", "bob"]"#),
+        ] {
+            assert!(verify_server_routes(&tampered, &forwards, &clients, &closed).is_err());
+        }
 
         let retargeted = forwards_with_target("192.168.1.2");
         assert!(verify_server_routes(&server, &retargeted, &clients, &closed).is_err());

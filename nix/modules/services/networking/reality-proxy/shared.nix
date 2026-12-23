@@ -28,7 +28,10 @@
   dnsSniffTimeout = "50ms";
   inherit (cfg) addressStrategy;
 
+  forwardHostnames = concatMap (fwd: fwd.hostnames) (attrValues cfg.localForwards);
+
   dnsPort = 53;
+  httpPort = 80;
   tunnelResolver = "10.53.0.53";
   firstDeviceOctet = 10;
 
@@ -77,19 +80,32 @@
     forwardRules = concatMap (name: let
       fwd = cfg.localForwards.${name};
       allowedUsers = filter (user: elem name users.${user}.allowedForwards) devices;
-      baseRule = {
+      target = {
         network = "tcp";
-        ip_cidr = ["${fwd.address}/32"];
-        port = [fwd.tunnelPort];
         action = "route";
         outbound = "direct";
         override_address = fwd.targetAddress;
         override_port = fwd.targetPort;
       };
+      baseRules =
+        [
+          (target
+            // {
+              ip_cidr = ["${fwd.address}/32"];
+              port = [fwd.tunnelPort];
+            })
+        ]
+        ++ optionals (fwd.hostnames != []) [
+          (target
+            // {
+              domain = fwd.hostnames;
+              port = [httpPort];
+            })
+        ];
     in
       if fwd.restricted
-      then optionals (allowedUsers != []) [({auth_user = allowedUsers;} // baseRule)]
-      else [baseRule]) (attrNames cfg.localForwards);
+      then optionals (allowedUsers != []) (map (rule: rule // {auth_user = allowedUsers;}) baseRules)
+      else baseRules) (attrNames cfg.localForwards);
 
     frontRules =
       [
@@ -136,8 +152,9 @@
         })
         devices;
       rules =
-        optionals (cfg.nxdomainSuffixes != []) [
+        optionals (cfg.nxdomainSuffixes != [] || forwardHostnames != []) [
           {
+            domain = forwardHostnames;
             domain_suffix = cfg.nxdomainSuffixes;
             action = "predefined";
             rcode = "NXDOMAIN";
@@ -357,7 +374,7 @@
     };
   };
 in {
-  inherit loopback secretDir servicePort deviceAddress deviceHost mkSettings mkClientProfile;
+  inherit loopback httpPort secretDir servicePort deviceAddress deviceHost mkSettings mkClientProfile;
   user = config.users.users.sing-box.name;
   group = config.users.groups.sing-box.name;
 }

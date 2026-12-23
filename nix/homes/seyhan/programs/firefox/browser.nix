@@ -1,15 +1,8 @@
 {
   config,
-  lib,
-  osConfig,
   pkgs,
   ...
 }: let
-  inherit (lib.attrsets) optionalAttrs;
-
-  precedence = osConfig.networking.getaddrinfo.precedence or {};
-  preferIPv4 = (precedence."::ffff:0:0/96" or 0) > (precedence."::/0" or 0);
-
   enablePref = {
     Value = true;
     Status = "default";
@@ -41,15 +34,11 @@ in {
       HardwareAcceleration = true;
       EncryptedMediaExtensions.Enabled = true;
       DefaultDownloadDirectory = config.xdg.userDirs.download;
-      Preferences =
-        {
-          "network.http.http3.enable" = enablePref;
-          "network.http.http3.enable_0rtt" = enablePref;
-          "security.tls.enable_0rtt_data" = enablePref;
-        }
-        // optionalAttrs preferIPv4 {
-          "network.dns.disableIPv6" = enablePref;
-        };
+      Preferences = {
+        "network.http.http3.enable" = enablePref;
+        "network.http.http3.enable_0rtt" = enablePref;
+        "security.tls.enable_0rtt_data" = enablePref;
+      };
     };
   };
 }

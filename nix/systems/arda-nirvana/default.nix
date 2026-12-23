@@ -4,7 +4,7 @@
 
   inherit (config.modules.services) pihole;
 
-  ownDevice.allowedForwards = ["t3code" "router" "vacuum"];
+  ownDevice.allowedForwards = ["t3code" "router" "valetudo"];
 in {
   imports = [
     ./system.nix
@@ -91,7 +91,7 @@ in {
             targetPort = 80;
             restricted = true;
           };
-          vacuum = {
+          valetudo = {
             address = "10.53.0.83";
             tunnelPort = 80;
             targetAddress = "192.168.10.60";

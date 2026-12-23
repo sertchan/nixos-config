@@ -3,7 +3,7 @@
   lib,
 }: let
   inherit (builtins) attrNames attrValues elem head length replaceStrings;
-  inherit (lib.attrsets) filterAttrs mapAttrsToList;
+  inherit (lib.attrsets) filterAttrs mapAttrsToList optionalAttrs;
   inherit (lib.lists) concatMap filter imap0 optionals sort unique;
   inherit (lib.strings) toLower;
 
@@ -100,6 +100,10 @@
             // {
               domain = fwd.hostnames;
               port = [httpPort];
+            }
+            // optionalAttrs (fwd.proxyPort != null) {
+              override_address = loopback;
+              override_port = fwd.proxyPort;
             })
         ];
     in

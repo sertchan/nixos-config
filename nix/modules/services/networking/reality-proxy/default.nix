@@ -5,5 +5,6 @@
     ./share-link.nix
     ./checks.nix
     ./nginx.nix
+    ./host-proxy.nix
   ];
 }

@@ -17,6 +17,7 @@ const RENDER_BIN: &str = match option_env!("RENDER_BIN") {
 };
 
 const HOSTNAME_PORT: &str = "80";
+const LOOPBACK: &str = "127.0.0.1";
 
 fn parse_keypair(output: &str) -> Result<(&str, &str), String> {
     let mut private_key = None;
@@ -125,35 +126,38 @@ fn build_expected_restricted(forwards: &Json, clients: &Json) -> Result<Vec<Json
             return Err(format!("forward {name} missing hostnames"));
         };
 
-        let expected_rule = |matcher: &str, values: &[&str], port: String| {
-            Json::Object(vec![
-                ("auth_user".to_owned(), string_array(&allowed)),
-                ("network".to_owned(), Json::Str("tcp".to_owned())),
-                (matcher.to_owned(), string_array(values)),
-                ("port".to_owned(), Json::Array(vec![Json::Number(port)])),
-                ("action".to_owned(), Json::Str("route".to_owned())),
-                ("outbound".to_owned(), Json::Str("direct".to_owned())),
-                (
-                    "override_address".to_owned(),
-                    Json::Str(target_address.to_owned()),
-                ),
-                (
-                    "override_port".to_owned(),
-                    Json::Number(target_port.to_string()),
-                ),
-            ])
-        };
+        let expected_rule =
+            |matcher: &str, values: &[&str], port: String, address: &str, target: u128| {
+                Json::Object(vec![
+                    ("auth_user".to_owned(), string_array(&allowed)),
+                    ("network".to_owned(), Json::Str("tcp".to_owned())),
+                    (matcher.to_owned(), string_array(values)),
+                    ("port".to_owned(), Json::Array(vec![Json::Number(port)])),
+                    ("action".to_owned(), Json::Str("route".to_owned())),
+                    ("outbound".to_owned(), Json::Str("direct".to_owned())),
+                    ("override_address".to_owned(), Json::Str(address.to_owned())),
+                    ("override_port".to_owned(), Json::Number(target.to_string())),
+                ])
+            };
 
         expected.push(expected_rule(
             "ip_cidr",
             &[&format!("{addr}/32")],
             tunnel_port.to_string(),
+            target_address,
+            target_port,
         ));
         if !hostnames.is_empty() {
+            let (address, target) = match fwd.get("proxyPort").and_then(Json::as_u128) {
+                Some(proxy_port) => (LOOPBACK, proxy_port),
+                None => (target_address, target_port),
+            };
             expected.push(expected_rule(
                 "domain",
                 &hostnames,
                 HOSTNAME_PORT.to_owned(),
+                address,
+                target,
             ));
         }
     }
@@ -394,7 +398,7 @@ mod tests {
     fn forwards_with_target(target: &str) -> Json {
         let raw = format!(
             r#"{{
-                "admin": {{"address": "10.0.0.1", "hostnames": ["admin.home"], "tunnelPort": 8443, "targetAddress": "{target}", "targetPort": 8080, "restricted": true}},
+                "admin": {{"address": "10.0.0.1", "hostnames": ["admin.home"], "proxyPort": 8090, "tunnelPort": 8443, "targetAddress": "{target}", "targetPort": 8080, "restricted": true}},
                 "open": {{"address": "10.0.0.2", "hostnames": ["open.home"], "tunnelPort": 80, "targetAddress": "127.0.0.1", "targetPort": 80, "restricted": false}}
             }}"#
         );
@@ -424,8 +428,8 @@ mod tests {
                             "port": [80],
                             "action": "route",
                             "outbound": "direct",
-                            "override_address": "192.168.1.1",
-                            "override_port": 8080
+                            "override_address": "127.0.0.1",
+                            "override_port": 8090
                         }},
                         {{"ip_is_private": true, "action": "reject"}}
                     ]

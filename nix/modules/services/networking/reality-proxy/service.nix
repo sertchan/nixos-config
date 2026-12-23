@@ -8,7 +8,7 @@
   inherit (lib.lists) all any imap0 unique;
   inherit (lib.modules) mkForce mkIf mkRemovedOptionModule mkRenamedOptionModule;
   inherit (lib.options) literalExpression mkEnableOption mkOption;
-  inherit (lib.types) attrsOf bool enum listOf port str submodule;
+  inherit (lib.types) attrsOf bool enum listOf nullOr port str submodule;
 
   cfg = config.modules.services.realityProxy;
   shared = import ./shared.nix {inherit config lib;};
@@ -141,6 +141,13 @@ in {
             type = port;
             example = 8053;
             description = "TCP port on targetAddress receiving forwarded traffic";
+          };
+
+          proxyPort = mkOption {
+            type = nullOr port;
+            default = null;
+            example = 8090;
+            description = "Loopback port where nginx passes hostname traffic on with targetAddress as the Host header. Set it for devices that redirect names they do not know";
           };
 
           restricted = mkOption {

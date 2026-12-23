@@ -3,7 +3,7 @@
 ```nix
 ./cloud.nix            # VM hardware defaults (no linux-firmware, QEMU guest, virtio)
 ./headless.nix         # Server defaults (watchdog, no fonts/sleep/emergency/registry)
-./isp/turk-telekom.nix # Turk Telekom fixes (IPv4-first, zapret, reality-proxy)
+./isp/turk-telekom.nix # Turk Telekom fixes (zapret DPI bypass)
 ```
 
 Profiles flip options on other modules for a specific role or network. A machine outside that setup simply leaves the profile off.

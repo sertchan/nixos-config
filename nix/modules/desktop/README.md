@@ -8,6 +8,7 @@
 ./file-manager.nix # gvfs and udiskie automounter
 ./fonts.nix        # Font packages, hinting and decompressed font dir
 ./niri.nix         # Niri compositor, Soteria polkit agent and tty1 autostart
+./nix-ld.nix       # Desktop GUI libraries for unpatched binaries under nix-ld
 ```
 
 System-side pieces for graphical machines. User dotfiles for the same apps sit under `nix/homes/seyhan/desktop`.
@@ -20,3 +21,4 @@ System-side pieces for graphical machines. User dotfiles for the same apps sit u
 - `file-manager.nix` enables gvfs (trash, MTP, and network shares in Nautilus) and runs udiskie under the graphical session to auto-mount USB drives.
 - `fonts.nix` installs Literata, Adwaita Sans/Mono, Adwaita Mono Nerd Font, Corefonts, and Noto (including Emoji and CJK), sets slight hinting with RGB subpixel rendering, and decompresses fonts in the system font directory.
 - `niri.nix` enables Niri and patches `niri-session` so systemd user environment import passes explicit variable names instead of triggering systemd's full-env warning. It installs xwayland-satellite, enables Rust Soteria as the graphical Polkit prompt, starts Niri automatically after login on tty1, enables Wayland mode for Electron and Chromium apps, caps desktop systemd stop timeouts at 15 seconds, and creates `~/Pictures/Screenshots` (0700).
+- `nix-ld.nix` adds Chromium and GUI runtime libraries (GLib, NSS, ATK, X11, GBM, ALSA, Cairo, Pango, CUPS) to `programs.nix-ld.libraries` so unpatched desktop tools like T3 Code's preview browser launch cleanly on NixOS.

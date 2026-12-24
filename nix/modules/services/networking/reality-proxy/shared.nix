@@ -21,13 +21,15 @@
   fakeTag = "fakeip";
   fakeIPv4 = "198.18.0.0/15";
   fakeIPv6 = "fc00::/18";
-  quicPort = 443;
+  httpsPort = 443;
+  blockCheckTimeout = "3s";
   muxLinks = 4;
   muxStreamsBeforeNewLink = 2;
   keepAliveIdle = "45s";
   keepAliveInterval = "15s";
   dnsSniffTimeout = "50ms";
   inherit (cfg) addressStrategy;
+  onlyIPv4 = addressStrategy == "ipv4_only";
 
   forwardHostnames = concatMap (fwd: fwd.hostnames) (attrValues cfg.localForwards);
 
@@ -157,9 +159,25 @@
         })
         devices;
       rules =
-        optionals (cfg.nxdomainSuffixes != [] || forwardHostnames != []) [
+        concatMap (fwd:
+          optionals (fwd.hostnames != []) [
+            {
+              domain = fwd.hostnames;
+              query_type = ["A"];
+              action = "predefined";
+              answer = map (hostname: "${hostname}. IN A ${fwd.address}") fwd.hostnames;
+            }
+          ])
+        (attrValues cfg.localForwards)
+        ++ optionals (forwardHostnames != []) [
           {
             domain = forwardHostnames;
+            action = "predefined";
+            rcode = "NOERROR";
+          }
+        ]
+        ++ optionals (cfg.nxdomainSuffixes != []) [
+          {
             domain_suffix = cfg.nxdomainSuffixes;
             action = "predefined";
             rcode = "NXDOMAIN";
@@ -253,7 +271,7 @@
           strategy = addressStrategy;
         })
         devices
-        ++ optionals (addressStrategy == "ipv4_only") [
+        ++ optionals onlyIPv4 [
           {
             ip_cidr = [anyIPv6];
             action = "reject";
@@ -296,13 +314,24 @@
       ];
       rules = [
         {
-          query_type = ["A" "AAAA"];
-          server = fakeTag;
-        }
-        {
-          query_type = ["HTTPS" "SVCB"];
+          query_type = ["HTTPS" "SVCB"] ++ optionals onlyIPv4 ["AAAA"];
           action = "predefined";
           rcode = "NOERROR";
+        }
+        {
+          query_type = ["A" "AAAA"];
+          action = "evaluate";
+          server = "remote";
+          timeout = blockCheckTimeout;
+        }
+        {
+          match_response = true;
+          response_rcode = "NXDOMAIN";
+          action = "respond";
+        }
+        {
+          query_type = ["A" "AAAA"];
+          server = fakeTag;
         }
       ];
       final = "remote";
@@ -362,23 +391,37 @@
     };
 
     route = {
-      rules = [
-        {
-          network = "udp";
-          port = quicPort;
-          action = "reject";
-        }
-        {
-          port = dnsPort;
-          action = "sniff";
-          sniffer = ["dns"];
-          timeout = dnsSniffTimeout;
-        }
-        {
-          protocol = "dns";
-          action = "hijack-dns";
-        }
-      ];
+      rules =
+        [
+          {
+            network = "udp";
+            port = httpsPort;
+            action = "reject";
+          }
+          {
+            port = dnsPort;
+            action = "sniff";
+            sniffer = ["dns"];
+            timeout = dnsSniffTimeout;
+          }
+          {
+            protocol = "dns";
+            action = "hijack-dns";
+          }
+        ]
+        ++ optionals (forwardHostnames != []) [
+          {
+            domain = forwardHostnames;
+            port = httpsPort;
+            action = "reject";
+          }
+        ]
+        ++ optionals onlyIPv4 [
+          {
+            ip_cidr = [anyIPv6];
+            action = "reject";
+          }
+        ];
       final = "proxy";
       auto_detect_interface = true;
       default_domain_resolver = "remote";

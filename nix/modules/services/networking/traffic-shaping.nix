@@ -6,6 +6,7 @@
   utils,
   ...
 }: let
+  inherit (lib.lists) optionals;
   inherit (lib.meta) getExe getExe';
   inherit (lib.modules) mkIf mkRenamedOptionModule;
   inherit (lib.options) mkEnableOption mkOption;
@@ -15,7 +16,10 @@
 
   device = "sys-subsystem-net-devices-${utils.escapeSystemdPath cfg.interface}.device";
   tc = getExe' pkgs.iproute2 "tc";
+  ip = getExe' pkgs.iproute2 "ip";
   frameBytes = 1514;
+  downloadDevice = "ifb-download";
+  shapesDownload = cfg.downloadKbit != null;
 
   apply = rust.mkRustTool {
     inherit pkgs;
@@ -23,6 +27,7 @@
     src = "networking/traffic-shaping.rs";
     env = {
       TC_BIN = tc;
+      IP_BIN = ip;
       TS_INTERFACE = cfg.interface;
       TS_UPLOAD_KBIT = toString cfg.uploadKbit;
       TS_BURST_BYTES = toString cfg.burstBytes;
@@ -33,6 +38,12 @@
       TS_FRAME_BYTES = toString frameBytes;
       TS_LATENCY_MS = toString cfg.latencyMs;
       TS_FLOW_LIMIT = toString cfg.flowLimit;
+      TS_DOWNLOAD_KBIT =
+        if shapesDownload
+        then toString cfg.downloadKbit
+        else "";
+      TS_DOWNLOAD_OVERHEAD = toString cfg.downloadOverheadBytes;
+      TS_DOWNLOAD_DEVICE = downloadDevice;
     };
   };
 in {
@@ -45,7 +56,7 @@ in {
   ];
 
   options.modules.services.trafficShaping = {
-    enable = mkEnableOption "tbf + fq upload shaper to stay under the ISP policer";
+    enable = mkEnableOption "traffic shaping with tbf and fq for uploads and optional cake for downloads";
 
     interface = mkOption {
       type = str;
@@ -70,6 +81,19 @@ in {
       default = null;
       example = 36000;
       description = "Optional peak rate in kbit/s while the bucket has tokens, or null for single-rate";
+    };
+
+    downloadKbit = mkOption {
+      type = nullOr ints.positive;
+      default = null;
+      example = 92000;
+      description = "Download rate in kbit/s that cake holds this machine to, or null to leave downloads alone. It covers everything the interface receives, local network traffic included, and cannot see downloads of other devices";
+    };
+
+    downloadOverheadBytes = mkOption {
+      type = ints.unsigned;
+      default = 46;
+      description = "Bytes the wire adds to each IP packet. The default fits PPPoE over Ethernet, and plain Ethernet needs 38";
     };
 
     latencyMs = mkOption {
@@ -100,14 +124,19 @@ in {
     ];
 
     boot = {
-      kernelModules = ["sch_tbf" "sch_fq"];
+      kernelModules = ["sch_tbf" "sch_fq"] ++ optionals shapesDownload ["ifb" "sch_cake" "sch_ingress" "cls_matchall" "act_mirred"];
       kernel.sysctl = mkIf (cfg.tcpSmallQueueBytes != null) {
         "net.ipv4.tcp_limit_output_bytes" = cfg.tcpSmallQueueBytes;
       };
     };
 
+    networking = mkIf shapesDownload {
+      dhcpcd.denyInterfaces = [downloadDevice];
+      networkmanager.unmanaged = ["interface-name:${downloadDevice}"];
+    };
+
     systemd.services.traffic-shaping = {
-      description = "Shape uploads on ${cfg.interface} with a token bucket and fq";
+      description = "Shape traffic on ${cfg.interface}";
       bindsTo = [device];
       after = [device];
       wantedBy = [device "multi-user.target"];
@@ -115,7 +144,13 @@ in {
         Type = "oneshot";
         RemainAfterExit = true;
         ExecStart = getExe apply;
-        ExecStop = utils.escapeSystemdExecArgs ["-${tc}" "qdisc" "del" "dev" cfg.interface "root"];
+        ExecStop =
+          [(utils.escapeSystemdExecArgs ["-${tc}" "qdisc" "del" "dev" cfg.interface "root"])]
+          ++ optionals shapesDownload [
+            (utils.escapeSystemdExecArgs ["-${tc}" "qdisc" "del" "dev" cfg.interface "ingress"])
+            (utils.escapeSystemdExecArgs ["-${ip}" "link" "del" downloadDevice])
+          ];
+
         AmbientCapabilities = ["CAP_NET_ADMIN"];
         CapabilityBoundingSet = ["CAP_NET_ADMIN"];
         DevicePolicy = "closed";

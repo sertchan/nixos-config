@@ -54,6 +54,7 @@ in {
         uploadKbit = 19000;
         burstBytes = 2500000;
         peakKbit = 36000;
+        downloadKbit = 92000;
       };
       realityProxy = {
         enable = true;
